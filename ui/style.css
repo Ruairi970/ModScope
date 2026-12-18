@@ -99,8 +99,8 @@ nav button {
   padding: 9px 10px;
   gap: 13px;
 }
-nav button:nth-child(6),
-nav button:nth-child(9) {
+nav button:nth-child(5),
+nav button:nth-child(7) {
   margin-top: 16px;
 }
 nav button.active {
@@ -396,8 +396,8 @@ nav button {
     padding: 7px 10px;
     margin: 1px 0;
   }
-  nav button:nth-child(6),
-  nav button:nth-child(9) {
+  nav button:nth-child(5),
+  nav button:nth-child(7) {
     margin-top: 8px;
   }
   aside {
@@ -451,4 +451,22 @@ footer pre {
   max-height: 30vh;
   overflow: auto;
   white-space: pre-wrap;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: -6px 0 18px;
+  border-bottom: 1px solid var(--edge);
+}
+.tabs button {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  color: #adbcca;
+  margin-bottom: -1px;
+}
+.tabs button.active {
+  color: #81ebda;
+  border-bottom-color: var(--accent);
 }
