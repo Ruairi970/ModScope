@@ -1137,7 +1137,16 @@ function crash() {
               " · " +
               esc(confidence(x.strength)) +
               " confidence</p>" +
-              esc(x.action || "Verify in a duplicate playset.") +
+              (x.fix
+                ? "<p><b>Suggested fix</b> · " +
+                  esc(confidence(x.fix.strength)) +
+                  " confidence<br>" +
+                  esc(x.action) +
+                  "<br><small>" +
+                  esc(x.fix.basis) +
+                  " Try it in a duplicate playset first.</small></p>" +
+                  (x.guidance ? "<p>" + esc(x.guidance) + "</p>" : "")
+                : esc(x.action || "Verify in a duplicate playset.")) +
               pre({
                 first: x.first,
                 last: x.last,

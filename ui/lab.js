@@ -333,6 +333,10 @@ function changes(a, b) {
   }
   return out;
 }
+const severities = { Critical: 0, High: 1, Moderate: 2, Medium: 2, Low: 3 },
+  strengths = { Confirmed: 0, Strong: 0, Moderate: 1, Weak: 2, Unknown: 3 };
+const weight = (f) =>
+  (severities[f.severity] ?? 4) * 4 + (strengths[f.strength] ?? 3);
 function troubleshoot(s, diag, known, symptom = "") {
   const options = [
     [
@@ -377,12 +381,25 @@ function troubleshoot(s, diag, known, symptom = "") {
   for (let f of s.findings) for (let i of f.ids) findings[i].push(f);
   for (let [i, m] of s.mods.entries()) {
     if (!m.enabled) continue;
-    let relevant = findings[i].filter((f) => f.severity !== "Informational"),
-      first = relevant[0],
-      log = diag?.rank?.find((x) => x.name === m.name),
+    let relevant = findings[i]
+        .filter((f) => f.severity !== "Informational")
+        .sort((a, b) => weight(a) - weight(b)),
+      log = diag?.rank?.find((x) => x.i === i || x.name === m.name),
       prev = old.get(m.path);
     let match =
-      pattern && findings[i].find((f) => pattern.test(f.title + " " + f.file));
+      pattern &&
+      relevant.find((f) => pattern.test(f.title + " " + (f.file || "")));
+    // Prefer the most serious finding that fits the symptom, then the most serious overall.
+    let first = match || relevant[0];
+    // A log message whose suggested fix names this mod outranks generic finding advice.
+    let fix = (diag?.groups || [])
+      .filter((x) => x.fix?.targets?.includes(i))
+      .sort(
+        (a, b) =>
+          (strengths[a.fix.strength] ?? 3) - (strengths[b.fix.strength] ?? 3) ||
+          (severities[a.severity] ?? 4) - (severities[b.severity] ?? 4) ||
+          b.count - a.count,
+      )[0];
     let changed =
       known &&
       (!prev ||
@@ -390,16 +407,22 @@ function troubleshoot(s, diag, known, symptom = "") {
         m.digest !== prev.digest ||
         m.pos !== prev.pos ||
         m.version !== prev.version);
-    if (!first && !log && !changed && !match) continue;
+    if (!first && !log && !changed && !fix) continue;
     let reasons = [];
     if (first) reasons.push(first.title + " (" + first.strength + ")");
+    if (fix)
+      reasons.push(
+        "Log: " +
+          fix.key.slice(0, 160) +
+          (fix.count > 1 ? " (" + fix.count + "×)" : ""),
+      );
     if (log)
       reasons.push(
         "Imported log association: " +
           log.tokens.slice(0, 4).join(", ") +
           ". A reporter may be a victim.",
       );
-    if (match && match !== first)
+    if (match && match !== relevant[0])
       reasons.push(
         "Symptom overlaps " + (match.file || match.title) + " • check manually",
       );
@@ -412,9 +435,13 @@ function troubleshoot(s, diag, known, symptom = "") {
     rows.push({
       name: m.name,
       reasons,
-      action: first?.action || advice,
+      action:
+        (fix && (!first || fix.fix.strength === "Strong" || !match)
+          ? fix.action
+          : first?.action) || advice,
       priority: [
-        Number(first?.severity === "High"),
+        Number(first?.severity === "High" || first?.severity === "Critical"),
+        Number(fix?.fix.strength === "Strong"),
         Number(!!log && !!match),
         Number(!!log),
         Number(!!changed),
