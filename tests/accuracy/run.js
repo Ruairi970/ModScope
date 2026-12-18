@@ -8,7 +8,7 @@ const root = p.resolve(process.env.MODSCOPE_ROOT || p.join(__dirname, "../.."));
 const { scan } = require(p.join(root, "core/scan")),
   { diagnose } = require(p.join(root, "core/diagnostics"));
 const report =
-  process.env.MODSCOPE_REPORT || p.join(__dirname, "../../ACCURACY_REPORT.md");
+  process.env.MODSCOPE_REPORT || p.join(__dirname, "../../docs/Accuracy.md");
 const put = (f, content) => {
   fs.mkdirSync(p.dirname(f), { recursive: true });
   fs.writeFileSync(f, content);
@@ -363,10 +363,10 @@ async function run() {
       ? []
       : [
           "## Review of differences",
-          "The [original implementation](docs/accuracy-before.md) had 191 extra predictions, including a large number of pairwise registration or file overlaps, with a strong contribution from the deliberately busy 100-provider fixture. Its seven misses included a culture suppressed by a replacement, array removal and clear operations, a missing Highlander requirement, an expansion mismatch, an empty module and a truncated plugin. Raw counts depend on grouping and the benchmark treats scan errors as warnings.",
+          "The original implementation had 191 extra predictions, including a large number of pairwise registration or file overlaps, with a strong contribution from the deliberately busy 100-provider fixture. Its seven misses included a culture suppressed by a replacement, array removal and clear operations, a missing Highlander requirement, an expansion mismatch, an empty module and a truncated plugin. Raw counts depend on grouping and the benchmark treats scan errors as warnings.",
           "Case 64 remains scored as an extra warning. Its original negative label assumes a lone 1.4 directory is inactive on RimWorld 1.5. The [folder guide](https://rimworldwiki.com/wiki/Modding_Tutorials/Mod_Folder_Structure) documents fallback to the newest compatible directory when no LoadFolders.xml is present. The scanner follows that rule. A separate regression verifies fallback. We retained the original label and did not change the denominator.",
           "Severity differs on the suppressed culture, unclosed script, framework version and advisory ordering. The expansion recommendation asks the user to verify the selected edition. This falls outside the intervention pattern used by the fix checker. No automated fix was applied or tested in game.",
-          "The three unsupported cases concern Bethesda records in archives, generated runtime templates and compressed save payloads. They are explicit boundary cases and are not executed. Static labels do not measure an ability to establish genuine crash causality. The public checks are separate in [Public validation](docs/Public-validation.md).",
+          "The three unsupported cases concern Bethesda records in archives, generated runtime templates and compressed save payloads. They are explicit boundary cases and are not executed. Static labels do not measure an ability to establish genuine crash causality. The public checks are separate in [Public validation](Public-validation.md).",
         ]),
     "## Per-case discrepancy ledger",
     "Evidence patterns use slash in place of regex alternation in this table. See tests/accuracy/cases.js for original expected labels. Up to three distinct extra warning names are displayed per row, while metrics count every warning.",

@@ -27,4 +27,4 @@ Trials use the verified original order. Enabling a consumer brings in requiremen
 
 ## Review and verification
 
-The integration is in ui/guide.js. The pure decision functions live in ui/roots.js and ui/trials.js. The existing worker performs scans. Active case records are saved per installation alongside existing IndexedDB data. Tests include tests/stage.js, tests/investigation.test.js and tests/guided-ui.js. Run npm run stage to regenerate [measurements](STAGE_BENCH.md). See [test evidence](TESTING.md) for the Linux desktop run and limitations.
+The integration is in ui/guide.js. The pure decision functions live in ui/roots.js and ui/trials.js. The existing worker performs scans. Active case records are saved per installation alongside existing IndexedDB data. Tests include tests/stage.js, tests/investigation.test.js and tests/guided-ui.js. Run npm run stage to regenerate [measurements](Stage-bench.md). See [test evidence](Testing.md) for the Linux desktop run and limitations.

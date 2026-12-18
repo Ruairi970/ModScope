@@ -1,4 +1,4 @@
-// CK3 loose script analysis. Evidence and version boundaries are in DIAGNOSTIC_RULES.md.
+// CK3 loose script analysis. Evidence and version boundaries are in docs/Diagnostic-rules.md.
 const fs = require("node:fs"),
   p = require("node:path"),
   crypto = require("node:crypto");

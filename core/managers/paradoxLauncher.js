@@ -2,7 +2,12 @@ const fs = require("fs"),
   os = require("os"),
   p = require("path"),
   { DatabaseSync } = require("node:sqlite");
-const { entry, comparePosition, fromDlcLoad, unsupported } = require("./common");
+const {
+  entry,
+  comparePosition,
+  fromDlcLoad,
+  unsupported,
+} = require("./common");
 // Table and column names come from reading Irony Mod Manager's source (its launcher
 // importer). They have NOT been checked against a real launcher-v2.sqlite yet, so
 // everything is discovered with PRAGMA table_info and any surprise falls back to
@@ -20,13 +25,18 @@ const MOD_COLS = [
   "status",
 ];
 const schemaError = (m) => Object.assign(Error(m), { schema: true });
-const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-const truthy = (v) => v === 1 || v === 1n || v === true || /^(1|true)$/i.test(String(v));
+const sleep = (ms) =>
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const truthy = (v) =>
+  v === 1 || v === 1n || v === true || /^(1|true)$/i.test(String(v));
 const quote = (s) => '"' + String(s).replaceAll('"', '""') + '"';
 
 function dbFile(ctx) {
   if (!ctx?.userDir) return null;
-  return DB_NAMES.map((n) => p.join(ctx.userDir, n)).find((f) => fs.existsSync(f)) || null;
+  return (
+    DB_NAMES.map((n) => p.join(ctx.userDir, n)).find((f) => fs.existsSync(f)) ||
+    null
+  );
 }
 // The launcher may be running and writing. Copy the database with its -wal and -shm
 // files into a private temp folder and read only the copy.
@@ -96,13 +106,20 @@ function need(schema, table, cols) {
   let have = new Set(t.map((c) => c.name)),
     missing = cols.filter((c) => !have.has(c));
   if (missing.length)
-    throw schemaError("Columns not found in " + table + ": " + missing.join(", "));
+    throw schemaError(
+      "Columns not found in " + table + ": " + missing.join(", "),
+    );
 }
 function readLauncher(file) {
   return withDb(file, (db) => {
     let schema = schemaOf(db);
     need(schema, "playsets", ["id", "name", "isActive"]);
-    need(schema, "playsets_mods", ["playsetId", "modId", "position", "enabled"]);
+    need(schema, "playsets_mods", [
+      "playsetId",
+      "modId",
+      "position",
+      "enabled",
+    ]);
     need(schema, "mods", ["id"]);
     const cols = (t, wanted) =>
       wanted
@@ -110,11 +127,22 @@ function readLauncher(file) {
         .map(quote)
         .join(", ");
     let playsets = db
-        .prepare("SELECT " + cols("playsets", ["id", "name", "isActive", "isRemoved"]) + " FROM playsets")
+        .prepare(
+          "SELECT " +
+            cols("playsets", ["id", "name", "isActive", "isRemoved"]) +
+            " FROM playsets",
+        )
         .all(),
       links = db
         .prepare(
-          "SELECT " + cols("playsets_mods", ["playsetId", "modId", "position", "enabled"]) + " FROM playsets_mods",
+          "SELECT " +
+            cols("playsets_mods", [
+              "playsetId",
+              "modId",
+              "position",
+              "enabled",
+            ]) +
+            " FROM playsets_mods",
         )
         .all(),
       mods = new Map(
@@ -125,9 +153,16 @@ function readLauncher(file) {
       ),
       byPlayset = new Map();
     for (let l of links)
-      (byPlayset.get(l.playsetId) || byPlayset.set(l.playsetId, []).get(l.playsetId)).push(l);
+      (
+        byPlayset.get(l.playsetId) ||
+        byPlayset.set(l.playsetId, []).get(l.playsetId)
+      ).push(l);
     return {
-      schema: { guess: schema.guess, migrations: schema.migrations, tables: schema.tables },
+      schema: {
+        guess: schema.guess,
+        migrations: schema.migrations,
+        tables: schema.tables,
+      },
       playsets: playsets.map((pl) => ({
         id: pl.id,
         name: pl.name,
@@ -157,7 +192,12 @@ function readLauncher(file) {
 const source = (f) => (f ? p.basename(f) : DB_NAMES[0]);
 function listPlaysets(ctx) {
   let file = dbFile(ctx);
-  if (!file) return { ...unsupported("No launcher database in the Paradox data folder."), source: DB_NAMES[0], playsets: [] };
+  if (!file)
+    return {
+      ...unsupported("No launcher database in the Paradox data folder."),
+      source: DB_NAMES[0],
+      playsets: [],
+    };
   try {
     let r = readLauncher(file);
     return {
@@ -191,8 +231,15 @@ function activePlayset(ctx) {
         return {
           ok: true,
           source: source(file),
-          ...(active.length > 1 && { note: active.length + " playsets are marked active. Using the first." }),
-          playset: { id: active[0].id, name: active[0].name, mods: active[0].mods },
+          ...(active.length > 1 && {
+            note:
+              active.length + " playsets are marked active. Using the first.",
+          }),
+          playset: {
+            id: active[0].id,
+            name: active[0].name,
+            mods: active[0].mods,
+          },
         };
     } catch (e) {
       why = e.message;
@@ -204,10 +251,17 @@ function activePlayset(ctx) {
       fallback: true,
       source: "dlc_load.json",
       reason: why,
-      playset: { id: null, name: "Game load list (dlc_load.json)", mods: fromDlcLoad(ctx.userDir) },
+      playset: {
+        id: null,
+        name: "Game load list (dlc_load.json)",
+        mods: fromDlcLoad(ctx.userDir),
+      },
     };
   } catch (e) {
-    return { ...unsupported(why + " Also could not read dlc_load.json: " + e.message), source: source(file) };
+    return {
+      ...unsupported(why + " Also could not read dlc_load.json: " + e.message),
+      source: source(file),
+    };
   }
 }
 module.exports = {
@@ -215,14 +269,18 @@ module.exports = {
   name: "Paradox Launcher",
   games: ["1158310"],
   detect(ctx) {
-    let evidence = [...DB_NAMES, "dlc_load.json", "game_data.json", "mods_registry.json"].filter(
-      (n) => ctx?.userDir && fs.existsSync(p.join(ctx.userDir, n)),
-    );
+    let evidence = [
+      ...DB_NAMES,
+      "dlc_load.json",
+      "game_data.json",
+      "mods_registry.json",
+    ].filter((n) => ctx?.userDir && fs.existsSync(p.join(ctx.userDir, n)));
     return { present: evidence.length > 0, evidence };
   },
   listPlaysets,
   activePlayset,
-  readCollectionFile: () => unsupported("The launcher does not use collection files."),
+  readCollectionFile: () =>
+    unsupported("The launcher does not use collection files."),
   exportFor: () => unsupported("ModScope never writes to the launcher."),
   // exposed for the environment report and tests
   _internal: { dbFile, readLauncher, withDb, schemaOf, DB_NAMES },

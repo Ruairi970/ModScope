@@ -1,6 +1,6 @@
 # ModScope 0.2 · Game coverage
 
-Use this page to choose an activation source and decide which findings need manual confirmation. [Diagnostic rules and sources](DIAGNOSTIC_RULES.md) describes the evidence for each check. Findings refer to a local scan. No game, save or mod code is run during analysis. None of these adapters has been certified against a live installation.
+Use this page to choose an activation source and decide which findings need manual confirmation. [Diagnostic rules and sources](Diagnostic-rules.md) describes the evidence for each check. Findings refer to a local scan. No game, save or mod code is run during analysis. None of these adapters has been certified against a live installation.
 
 ## Before interpreting results
 

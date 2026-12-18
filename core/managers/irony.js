@@ -14,7 +14,9 @@ const EXPORTED = "exported.json",
   PATCH_PREFIX = "IronyModManager_",
   JSON_LIMIT = 16777216;
 const get = (o, k) => {
-  let key = Object.keys(o || {}).find((x) => x.toLowerCase() === k.toLowerCase());
+  let key = Object.keys(o || {}).find(
+    (x) => x.toLowerCase() === k.toLowerCase(),
+  );
   return key === undefined ? undefined : o[key];
 };
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -22,7 +24,9 @@ const list = (v) => (Array.isArray(v) ? v : []);
 function fromLauncherJson(j) {
   let mods = list(get(j, "mods"))
     .map((m, i) => ({ m, i }))
-    .sort((a, b) => comparePosition(get(a.m, "position") ?? a.i, get(b.m, "position") ?? b.i));
+    .sort((a, b) =>
+      comparePosition(get(a.m, "position") ?? a.i, get(b.m, "position") ?? b.i),
+    );
   let hex = mods.some(({ m }) => String(get(m, "position") ?? "").length > 4);
   return {
     format: "paradox-launcher-json" + (hex ? "-v2" : "-v3"),
@@ -53,13 +57,17 @@ function fromCollection(j) {
     aligned = fields.every(([, a]) => a.length === fields[0][1].length);
   if (!aligned) {
     warnings.push(
-      "Collection lists differ in length. Using only the " + fields[0][0] + " list.",
+      "Collection lists differ in length. Using only the " +
+        fields[0][0] +
+        " list.",
     );
     fields = [fields[0]];
   }
   let count = fields.length ? fields[0][1].length : ids.length;
   if (ids.length && ids.length !== count) {
-    warnings.push("ModIds differ in length from the mod list and were ignored.");
+    warnings.push(
+      "ModIds differ in length from the mod list and were ignored.",
+    );
     ids = [];
   }
   let mods = [];
@@ -92,7 +100,11 @@ function parse(j) {
       j.mods.every((m) => m && typeof m === "object" && !Array.isArray(m))
     )
       return fromLauncherJson(j);
-    if (["Mods", "ModNames", "ModPaths", "ModIds"].some((k) => Array.isArray(get(j, k))))
+    if (
+      ["Mods", "ModNames", "ModPaths", "ModIds"].some((k) =>
+        Array.isArray(get(j, k)),
+      )
+    )
       return fromCollection(j);
   }
   throw Error("Not a recognised Irony or launcher collection");
@@ -109,7 +121,9 @@ function readZip(file) {
         fail = (e) => (z.close(), reject(e));
       z.on("error", fail)
         .on("end", () =>
-          found ? resolve({ data: found, files: others }) : reject(Error("No " + EXPORTED + " in this archive")),
+          found
+            ? resolve({ data: found, files: others })
+            : reject(Error("No " + EXPORTED + " in this archive")),
         )
         .on("entry", (e) => {
           if (++n > 100000) return fail(Error("Archive has too many entries"));
@@ -125,12 +139,16 @@ function readZip(file) {
               size = 0;
             s.on("error", fail)
               .on("data", (b) => {
-                if ((size += b.length) > e.uncompressedSize) s.destroy(Error("Size mismatch"));
+                if ((size += b.length) > e.uncompressedSize)
+                  s.destroy(Error("Size mismatch"));
                 else chunks.push(b);
               })
               .on("end", () => {
                 let b = Buffer.concat(chunks);
-                if (b.length !== e.uncompressedSize || require("node:zlib").crc32(b) !== e.crc32)
+                if (
+                  b.length !== e.uncompressedSize ||
+                  require("node:zlib").crc32(b) !== e.crc32
+                )
                   return fail(Error(EXPORTED + " failed checksum validation"));
                 found = b;
                 z.readEntry();
@@ -169,19 +187,30 @@ module.exports = {
   games: ["1158310"],
   detect(ctx) {
     let evidence = [];
-    if (ctx?.ironyPath && fs.existsSync(ctx.ironyPath)) evidence.push("Irony program configured");
+    if (ctx?.ironyPath && fs.existsSync(ctx.ironyPath))
+      evidence.push("Irony program configured");
     try {
       let mods = p.join(ctx.userDir, "mod");
       for (let f of fs.readdirSync(mods))
-        if (isPatchName(f) && /\.mod$/i.test(f)) evidence.push("Irony patch mod: " + f);
+        if (isPatchName(f) && /\.mod$/i.test(f))
+          evidence.push("Irony patch mod: " + f);
     } catch {}
     return { present: evidence.length > 0, evidence };
   },
-  listPlaysets: () =>
-    ({ ...unsupported("Irony keeps collections in its own store. Import an exported collection file instead."), source: "irony", playsets: [] }),
-  activePlayset: () => unsupported("Irony's active collection cannot be read. Import an exported collection file instead."),
+  listPlaysets: () => ({
+    ...unsupported(
+      "Irony keeps collections in its own store. Import an exported collection file instead.",
+    ),
+    source: "irony",
+    playsets: [],
+  }),
+  activePlayset: () =>
+    unsupported(
+      "Irony's active collection cannot be read. Import an exported collection file instead.",
+    ),
   readCollectionFile,
-  exportFor: () => unsupported("Export for Irony is planned and not built yet."),
+  exportFor: () =>
+    unsupported("Export for Irony is planned and not built yet."),
   isPatchName,
   PATCH_PREFIX,
 };

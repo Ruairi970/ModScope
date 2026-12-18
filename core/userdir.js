@@ -13,7 +13,11 @@ const isDir = (f) => {
 // "Documents" is only the last resort. `g.docs` is the real Documents path that the
 // desktop shell resolves from Windows (Electron app.getPath("documents")).
 // Pure and read-only: `home` and `env` are injectable for tests.
-function resolveUserDir(g, sub, { home = os.homedir(), env = process.env } = {}) {
+function resolveUserDir(
+  g,
+  sub,
+  { home = os.homedir(), env = process.env } = {},
+) {
   let candidates = [];
   const add = (path, source) => {
     if (path && !candidates.some((c) => c.path === path))

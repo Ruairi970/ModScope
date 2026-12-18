@@ -12,14 +12,21 @@
 // ctx = { gameId, userDir, ironyPath? }. Entry is defined in ./common.js.
 // A manager that cannot do something returns { ok: false, reason } instead of throwing.
 const managers = [require("./paradoxLauncher"), require("./irony")];
-const forGame = (gameId) => managers.filter((m) => m.games.includes(String(gameId)));
+const forGame = (gameId) =>
+  managers.filter((m) => m.games.includes(String(gameId)));
 async function detectAll(ctx) {
   let out = [];
   for (let m of forGame(ctx.gameId))
     try {
       out.push({ id: m.id, name: m.name, ...(await m.detect(ctx)) });
     } catch (e) {
-      out.push({ id: m.id, name: m.name, present: false, evidence: [], error: e.message });
+      out.push({
+        id: m.id,
+        name: m.name,
+        present: false,
+        evidence: [],
+        error: e.message,
+      });
     }
   return out;
 }

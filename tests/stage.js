@@ -340,5 +340,5 @@ The difference depends on clue quality and baseline order. A wrong focus can add
 ${rows.map((x, i) => i + 1 + ". " + x).join("\n")}
 `;
 if (process.argv.includes("--report"))
-  fs.writeFileSync("STAGE_BENCH.md", report);
+  fs.writeFileSync("docs/Stage-bench.md", report);
 console.log(report.split("## Coverage")[0]);

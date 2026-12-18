@@ -1,6 +1,6 @@
 # ModScope 0.3 · Windows x64 preview
 
-An offline desktop scanner and guided crash investigation tool. This is a partial implementation. Review [coverage](SUPPORTED_GAMES.md), [limits](docs/Limitations.md) and [test evidence](TESTING.md) before relying on results. The Windows builds are unsigned and have not run on Windows in this release cycle.
+An offline desktop scanner and guided crash investigation tool. This is a partial implementation. Review [coverage](docs/Supported-games.md), [limits](docs/Limitations.md) and [test evidence](docs/Testing.md) before relying on results. The Windows builds are unsigned and have not run on Windows in this release cycle.
 
 ## Install
 
@@ -10,7 +10,7 @@ Both builds use the current user's Electron data directory, normally %APPDATA%\\
 
 ## Guided troubleshooting
 
-After scanning, select **Investigate a problem** on the dashboard. For trial verification, evidence grouping, answer corrections, recovery and private history export read the [Stage 1A guide](STAGE_1A.md). The [synthetic comparison](STAGE_BENCH.md) records switch counts with good, missing and misleading clues.
+After scanning, select **Investigate a problem** on the dashboard. For trial verification, evidence grouping, answer corrections, recovery and private history export read the [Stage 1A guide](docs/Stage-1A.md). The [synthetic comparison](docs/Stage-bench.md) records switch counts with good, missing and misleading clues.
 
 ## Investigate a crash with a large collection
 
@@ -34,4 +34,4 @@ For Windows cross-packaging use Linux x64, curl, Info-ZIP zip/unzip and NSIS 3.1
 
 See [troubleshooting](docs/Troubleshooting.md) and [adapter development](docs/Adapters.md).
 
-See the [release changes](CHANGELOG.md), [audit](AUDIT.md), [diagnostic rules and sources](DIAGNOSTIC_RULES.md) and [measured accuracy](ACCURACY_REPORT.md).
+See the [release changes](CHANGELOG.md), [audit](docs/Audit.md), [diagnostic rules and sources](docs/Diagnostic-rules.md) and [measured accuracy](docs/Accuracy.md).

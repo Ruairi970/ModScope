@@ -1,4 +1,4 @@
-// Read-only XCOM 2 adapter. Sources and boundaries are in DIAGNOSTIC_RULES.md.
+// Read-only XCOM 2 adapter. Sources and boundaries are in docs/Diagnostic-rules.md.
 const { list, read, j, lower } = require("./discovery");
 const { ini } = require("./formats");
 const semver = require("semver");

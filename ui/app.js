@@ -1271,7 +1271,9 @@ function settings() {
             ? btn("Activation file", "config")
             : "",
           btn("Add log folder", "logs"),
-          g.id === "1158310" ? btn("Export environment report", "envreport") : "",
+          g.id === "1158310"
+            ? btn("Export environment report", "envreport")
+            : "",
           btn("Reset overrides", "reset"),
         ) +
         (g.id === "1158310"
@@ -2043,7 +2045,10 @@ async function action(a, i) {
 function error(e) {
   e = e instanceof Error ? e : new Error(String(e));
   // Electron prefixes IPC failures with "Error invoking remote method 'call': Error: ".
-  let message = e.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, "");
+  let message = e.message.replace(
+    /^Error invoking remote method '[^']*': (Error: )?/,
+    "",
+  );
   lastError = [
     "ModScope error " + new Date().toISOString(),
     "Game: " + (g?.name || "none"),
