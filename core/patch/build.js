@@ -11,6 +11,8 @@ const ck3 = require("./ck3"),
   rim = require("./rimworld"),
   xcom = require("./xcom");
 const { script, ini } = require("../formats");
+const loadtime = require("./loadtime"),
+  onaction = require("./onaction");
 
 const TITLE = "ModScope Compatibility Patch";
 const FOLDER = {
@@ -59,10 +61,12 @@ function emit(game, chosen, s, g) {
     for (let { op, rows } of chosen)
       put(
         op.out,
-        ck3.render(op.kind.slice(4), rows, {
-          ...op.meta,
-          sources: op.inputs.map((x) => x.name),
-        }),
+        op.kind === "ck3.hide"
+          ? loadtime.hideText(op)
+          : ck3.render(op.kind.slice(4), rows, {
+              ...op.meta,
+              sources: op.inputs.map((x) => x.name),
+            }),
       );
     let v = String(s.version || "").match(/^\d+\.\d+/)?.[0];
     let desc = (path) =>
@@ -138,7 +142,29 @@ function check(game, chosen, dir, s) {
     let file = p.join(dir, ...op.out.split("/"));
     try {
       let text = fs.readFileSync(file, "utf8");
-      if (game === "ck3") {
+      if (game === "ck3" && op.kind === "ck3.hide") {
+        script(text);
+        let left = ck3.entries(op.out, text, file).map.size;
+        add(
+          "Round trip • " + op.title,
+          left === 0,
+          left
+            ? "The hiding file defines something."
+            : "Parses as an empty script file.",
+        );
+        let lost = loadtime.stillDefined(s, op);
+        add(
+          "Still defined • " + op.title,
+          !lost.length,
+          lost.length
+            ? "No identical copy left for: " + lost.slice(0, 10).join(", ")
+            : "All " +
+                op.hide.keys.length +
+                " definitions stay defined identically in " +
+                op.hide.survivors.join(", ") +
+                ".",
+        );
+      } else if (game === "ck3") {
         if (op.kind !== "ck3.loc") script(text.replace(/^\uFEFF/, ""));
         let got = ck3.entries(op.out, text, file).map;
         let want = new Map(rows.map((r) => [r.key, r.value.norm]));
@@ -154,13 +180,22 @@ function check(game, chosen, dir, s) {
         );
         // Coverage, recomputed from the source files rather than the merge.
         let base = op.base ? ck3.load(op.base.file, op.out).map : null,
-          missing = [];
+          missing = [],
+          left = new Set((op.superseded || []).map((x) => x.mod));
         for (let x of op.inputs) {
+          // A copy a later compatch superseded is deliberately not carried over.
+          if (left.has(x.mod)) continue;
           let mine = ck3.load(x.file, op.out).map;
           for (let [k, v] of mine) {
             if (base && base.get(k)?.norm === v.norm) continue;
             let e = op.entries.find((e) => e.key === k);
             if (open(e)) continue; // the user chose
+            if (e?.state === "union") {
+              let w = got.get(k);
+              if (!w || !onaction.covers(ck3.statements, w, v))
+                missing.push(x.name + ": " + k);
+              continue;
+            }
             if (got.get(k)?.norm !== v.norm) missing.push(x.name + ": " + k);
           }
         }
@@ -169,7 +204,12 @@ function check(game, chosen, dir, s) {
           !missing.length,
           missing.length
             ? "Lost: " + missing.slice(0, 10).join(", ")
-            : "Every change from every mod is present.",
+            : "Every change from every mod is present" +
+                (left.size
+                  ? ", except copies a later compatibility mod superseded (" +
+                    op.superseded.map((x) => x.name).join(", ") +
+                    ")."
+                  : "."),
         );
       } else if (game === "rimworld") {
         let nodes = loadAll(op).map((x) => x.map),
@@ -218,6 +258,33 @@ function check(game, chosen, dir, s) {
     } catch (e) {
       add("Round trip • " + op.title, false, e.message);
     }
+  }
+  if (game === "ck3") {
+    // Load-neutral: the game reads one copy per path, so a patch that only
+    // writes paths its inputs already ship adds no file to the load.
+    let fresh = [],
+      wrote = 0,
+      replaced = 0;
+    for (let { op } of chosen) {
+      let f = p.join(dir, ...op.out.split("/"));
+      wrote += fs.existsSync(f) ? fs.statSync(f).size : 0;
+      let w = loadtime.winner(s, op.out);
+      if (!w) fresh.push(op.out);
+      else replaced += fs.statSync(w.file).size;
+    }
+    add(
+      "Load-neutral",
+      !fresh.length,
+      fresh.length
+        ? "Adds new files to the load: " + fresh.join(", ")
+        : "Replaces " +
+            chosen.length +
+            " files the game already reads (" +
+            Math.ceil(replaced / 1024) +
+            " KB) with " +
+            Math.ceil(wrote / 1024) +
+            " KB. No extra files load.",
+    );
   }
   return checks;
 }

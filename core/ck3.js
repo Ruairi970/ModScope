@@ -484,7 +484,9 @@ function analyze({
   };
   function base(key, path) {
     let by =
-      winner(path) ?? replacements.find((r) => path.startsWith(r.dir))?.i;
+      winner(path) ??
+      // replace_path covers that one folder, not the folders below it.
+      replacements.find((r) => p.posix.dirname(path) + "/" === r.dir)?.i;
     if (by === undefined) found.add(key);
     else removed.set(key, { source: path, by, vanilla: true });
   }

@@ -7,6 +7,10 @@ const { merge, open } = require("./merge");
 const ck3 = require("./ck3"),
   rim = require("./rimworld"),
   xcom = require("./xcom");
+const compatch = require("./compatch"),
+  onaction = require("./onaction"),
+  loadtime = require("./loadtime"),
+  { precedence } = require("./ck3rules");
 
 const GAMES = { 1158310: "ck3", 294100: "rimworld", 268500: "xcom" };
 const supported = (id) => !!GAMES[id];
@@ -42,21 +46,64 @@ function ck3Op(f, s) {
     };
   // CK3 reads only the last copy of a same-path file, so a definition an earlier
   // copy has and a later copy lacks was dropped on purpose (often by a compatch).
+  // A compatch or submod that loads later and owns this file decides it: copies
+  // it supersedes are left out, so its removals and emptied files stand.
+  let { keep, dropped } = compatch.supersede(
+    s.mods,
+    loaded.map((x) => ({ i: x.r.i, x })),
+  );
+  let merging = keep.map((k) => k.x),
+    superseded = dropped.map((d) => ({
+      mod: s.mods[d.row.i].id,
+      name: s.mods[d.row.i].name,
+      by: s.mods[d.by.i].name,
+      strength: d.by.strength,
+      why: d.by.why,
+    }));
+  const last = s.mods[loaded.at(-1).r.i].name;
+  if (merging.length < 2)
+    return {
+      tier: "Resolved",
+      reason:
+        last +
+        " loads last and supersedes the other copies (" +
+        superseded.map((x) => x.why).join("; ") +
+        "), so the game already uses the intended file.",
+      superseded,
+    };
   let entries = merge(
     base?.map || null,
-    loaded.map((x) => ({ mod: s.mods[x.r.i].id, map: x.map })),
+    merging.map((x) => ({ mod: s.mods[x.r.i].id, map: x.map })),
     { wholeFile: true },
   );
+  // on_action hooks that mods only appended combine the way the game would.
+  if (c.path.startsWith("common/on_action/"))
+    for (let e of entries) {
+      if (e.state !== "conflict") continue;
+      let v = onaction.combine(
+        ck3.statements,
+        e,
+        merging.map((x) => ({ mod: s.mods[x.r.i].id, v: x.map.get(e.key) })),
+      );
+      if (v)
+        Object.assign(e, {
+          state: "union",
+          value: { norm: v.norm, text: v.text },
+        });
+    }
   if (!needed(entries, loaded.at(-1).map))
     return {
       tier: "Resolved",
       reason:
-        "The last-loaded copy (" +
-        s.mods[loaded.at(-1).r.i].name +
-        ") already contains every change.",
+        "The last-loaded copy (" + last + ") already contains every change.",
+      ...(superseded.length && { superseded }),
     };
   let warnings = [];
-  let compat = loaded.filter((x) => COMPAT.test(s.mods[x.r.i].name));
+  // A compatch whose role is known (it superseded a copy) needs no warning.
+  let roles = new Set(dropped.map((d) => d.by.i));
+  let compat = merging.filter(
+    (x) => COMPAT.test(s.mods[x.r.i].name) && !roles.has(x.r.i),
+  );
   if (compat.length)
     warnings.push(
       "A provider looks like a compatibility mod (" +
@@ -77,9 +124,20 @@ function ck3Op(f, s) {
       lang: loaded[0].lang,
       bom: loaded.some((x) => x.bom) || loaded[0].kind === "loc",
     },
-    reason: base
-      ? "Merged against the game's own copy of this file."
-      : "No game copy of this file, so each mod's definitions are combined.",
+    reason:
+      (base
+        ? "Merged against the game's own copy of this file."
+        : "No game copy of this file, so each mod's definitions are combined.") +
+      (superseded.length
+        ? " Left out, because a later mod already decided them: " +
+          superseded.map((x) => x.name + " (" + x.why + ")").join("; ") +
+          "."
+        : "") +
+      (entries.some((e) => e.state === "union")
+        ? " Hooks that mods added to the same on_action are combined, as the game does across files."
+        : ""),
+    rule: precedence(c.path).detail,
+    superseded,
   };
 }
 function rimOp(f, s, index) {
@@ -238,6 +296,18 @@ function planFull(s, g) {
         ...op,
       });
   }
+  if (game === "ck3")
+    try {
+      let taken = new Set(ops.map((o) => o.out.toLowerCase()));
+      for (let op of loadtime.duplicates(s, taken, input))
+        ops.push({ id: idOf(op.kind, op.target), game, ...op, finding: null });
+    } catch (e) {
+      report.push({
+        target: "Load time",
+        tier: "Report only",
+        reason: "Duplicate check skipped: " + e.message,
+      });
+    }
   ops.sort((a, b) =>
     a.tier === b.tier
       ? a.title.localeCompare(b.title)
@@ -253,6 +323,7 @@ function planFull(s, g) {
     time: s.time,
     ops,
     report,
+    ...(game === "ck3" && { load: loadtime.notes(s) }),
   };
 }
 const cut = (x, n = 600) => (x && x.length > n ? x.slice(0, n) + "\n…" : x);

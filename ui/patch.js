@@ -94,13 +94,21 @@ const Patch = (() => {
       ) +
         "<p>" +
         esc(op.reason) +
-        " " +
-        op.counts.total +
-        " entries, " +
-        op.counts.combined +
-        " combined from one mod" +
-        (op.counts.open ? ", " + op.counts.open + " need your choice" : "") +
-        ".</p>" +
+        (op.kind === "ck3.hide"
+          ? ""
+          : " " +
+            op.counts.total +
+            " entries, " +
+            op.counts.combined +
+            " combined from one mod" +
+            (op.counts.open
+              ? ", " + op.counts.open + " need your choice"
+              : "") +
+            ".") +
+        "</p>" +
+        (op.rule
+          ? '<p class="muted">Game rule: ' + esc(op.rule) + "</p>"
+          : "") +
         op.warnings
           .map((w) => '<p class="Moderate">' + esc(w) + "</p>")
           .join("") +
@@ -240,7 +248,24 @@ const Patch = (() => {
             "</ul></details>",
         )
       : "";
-    return head + resultView() + statusView() + stale + ops + report;
+    const load = p.load?.length
+      ? panel(
+          "Load time",
+          p.load
+            .map(
+              (x) =>
+                "<p><strong>" +
+                esc(x.title) +
+                "</strong>. " +
+                esc(x.detail) +
+                ' <span class="muted">(' +
+                esc(x.basis) +
+                ")</span></p>",
+            )
+            .join(""),
+        )
+      : "";
+    return head + resultView() + statusView() + stale + ops + load + report;
   }
   async function act(a, i) {
     const x = st();
