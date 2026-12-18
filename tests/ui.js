@@ -167,6 +167,13 @@ async function scan(a) {
       /Kingdom 1/,
     );
     await click("close");
+    // Optimise is read-only: the report must not touch the activation file.
+    await visit(13);
+    await click("optimise-run");
+    await w.getByText(/Optimise report ready/).waitFor();
+    await w.locator(".optimise").first().waitFor();
+    await snap("optimise");
+    assert.deepEqual(fs.readFileSync(config), original);
     await visit(8);
     await w.locator("#profile").fill("Stable session");
     await click("capture");

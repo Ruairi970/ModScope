@@ -27,6 +27,13 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
       return require("./core/envreport").build(g, { ironyPath });
     case "rules":
       return require("./core/graph").validate(JSON.parse(path));
+    case "optimise":
+      return require("./core/optimise").optimise(
+        s,
+        workerData.session,
+        workerData.options,
+        progress,
+      );
   }
 }
 run(workerData)
