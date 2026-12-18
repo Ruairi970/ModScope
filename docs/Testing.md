@@ -9,6 +9,7 @@ Run from the source folder with Node 24 and npm. The checked environment used No
 | `npm run accuracy` | Regenerates [the per-game and per-category benchmark](Accuracy.md). 125 prelabelled synthetic cases. 121 of 122 scored cases matched expected issues, one extra warning, three unsupported. Includes 12 held-out scenarios. Review report differences even if the runner exits successfully |
 | `npm run test:public` | Five checks passed, zero failed. Opt-in downloads require curl and network access. [Sources, hybrid fixtures and offline replay](Public-validation.md) |
 | `npm run test:ui` | One end-to-end journey passed, zero failed. Requires X or Xvfb. Use `xvfb-run -a -s "-screen 0 2048x1280x24" npm run test:ui` on Linux with Xvfb and xauth. Uses an isolated home and a test-only Electron sandbox switch |
+| `npm run bench:ck3` | Script-heavy CK3-style scan: duration per phase and how close the time-left estimate was at 25, 50 and 75%. `MODSCOPE_ROOT=<checkout>` runs another version for comparison; `MODSCOPE_SCAN_THREADS=0` forces one thread. See [Performance](Performance.md) |
 | `npm run performance -- results.json` | Six generated sizes. Records scanner duration, RSS, CPU, timer drift and cache hits. Use a fresh filename |
 | `npm run build` | Cross-package using the tools and environment variables in [README](../README.md). Check ZIP integrity with `unzip -tq` and compare distributed hashes before installation |
 

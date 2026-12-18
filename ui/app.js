@@ -110,7 +110,8 @@ function toast(t, o = {}) {
     `<span>${esc(t)}</span>` +
     (o.html || "") +
     (busy ? btn("Cancel", "cancel") : "") +
-    (o.sticky ? btn("Copy details", "copy") + btn("Dismiss", "dismiss") : "");
+    (o.sticky ? btn("Copy details", "copy") + btn("Dismiss", "dismiss") : "") +
+    (o.below || "");
   if (!busy && !o.sticky) timer = setTimeout(() => (foot.hidden = true), 6000);
 }
 async function copyDetails() {
@@ -131,16 +132,59 @@ async function copyDetails() {
   }
   t.remove();
 }
-api.progress((x) =>
-  toast(
-    x.name +
-      " · " +
-      x.count.toLocaleString() +
-      (x.elapsed != null
-        ? " files · " + (x.elapsed / 1000).toFixed(1) + " s"
-        : ""),
-  ),
-);
+// "about 40 s left", "about 3 min left". Rounded so the figure does not
+// jitter. Same wording as core/estimate.js left().
+function timeLeft(ms) {
+  if (ms == null) return "estimating time left";
+  const sec = ms / 1000;
+  if (sec < 3) return "almost done";
+  if (sec < 10) return "a few seconds left";
+  if (sec < 60) return "about " + Math.round(sec / 5) * 5 + " s left";
+  if (sec < 3600) return "about " + Math.round(sec / 60) + " min left";
+  return "about " + (sec / 3600).toFixed(1) + " h left";
+}
+// Jobs report { name, count } and, where the total is known, total, percent
+// and eta (ms, null while estimating). The bar and time left are redrawn in
+// place so the Cancel button stays put; the text changes at most twice a
+// second so screen readers are not flooded.
+let progressShown = 0,
+  scanEnd = null;
+// Time after the scan itself: sending results to the window, saving and
+// drawing them. Learned per file from the last scan on this PC.
+const handoffPerFile = () =>
+  Math.min(5, Number(localStorage.getItem("handoffPerFile")) || 0.08);
+api.progress((x) => {
+  if (!busy) return;
+  if (x.phase === "files" || x.phase === "analysis") {
+    scanEnd = x.eta == null ? null : Date.now() + x.eta;
+    if (x.eta != null) x = { ...x, eta: x.eta + handoffPerFile() * x.total };
+  }
+  const parts = [x.name],
+    count = x.count?.toLocaleString();
+  if (x.phase === "analysis") parts.push("all files read");
+  else if (x.total && x.phase === "files")
+    parts.push(count + " of " + x.total.toLocaleString() + " files");
+  else if (count != null)
+    parts.push(count + (x.phase || x.elapsed != null ? " files" : ""));
+  if ("eta" in x) parts.push(timeLeft(x.eta));
+  else if (x.elapsed != null) parts.push((x.elapsed / 1000).toFixed(1) + " s");
+  const text = parts.join(" · "),
+    bar = foot.querySelector("progress");
+  if (x.percent != null && bar && !foot.hidden) {
+    bar.value = x.percent;
+    if (Date.now() - progressShown < 500) return;
+    progressShown = Date.now();
+    foot.querySelector("span").textContent = text;
+    return;
+  }
+  progressShown = Date.now();
+  toast(text, {
+    below:
+      x.percent != null
+        ? `<progress max="100" value="${Number(x.percent) || 0}" aria-label="Progress"></progress>`
+        : "",
+  });
+});
 let db,
   state = { games: [], roots: [], selected: 0 },
   g,
@@ -253,6 +297,7 @@ async function scan(deep = false) {
     s = d.scan;
     throw e;
   }
+  toast("Saving and showing results…");
   s = d.scan = result;
   if (!state.setup) {
     state.setup = true;
@@ -266,6 +311,12 @@ async function scan(deep = false) {
   offset = 0;
   await persist();
   render();
+  if (scanEnd && s.count)
+    localStorage.setItem(
+      "handoffPerFile",
+      String(Math.max(0, Date.now() - scanEnd) / s.count),
+    );
+  scanEnd = null;
   toast(
     `${s.count} files · ${s.cached} hashes reused · ${(s.elapsed / 1000).toFixed(2)} s`,
   );

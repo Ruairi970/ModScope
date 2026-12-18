@@ -1,4 +1,5 @@
 const { files } = require("./scan"),
+  { tracker } = require("./estimate"),
   { lower, read } = require("./discovery"),
   { xml, many, script } = require("./formats"),
   fs = require("fs");
@@ -289,7 +290,12 @@ async function diagnose(paths, s, progress = () => {}) {
     correlate = correlator(s);
   let lines = 0,
     dropped = 0,
-    truncated = 0;
+    truncated = 0,
+    bytesRead = 0;
+  const report = tracker(
+    items.reduce((n, x) => n + (x.size || 0), 0),
+    progress,
+  );
   for (let { file, time } of items.slice().reverse()) {
     let line = 0,
       tail = "",
@@ -305,7 +311,7 @@ async function diagnose(paths, s, progress = () => {}) {
     }
     function parse(raw) {
       line++;
-      if (++lines % 50000 === 0) progress({ name: "Log lines", count: lines });
+      ++lines;
       if (raw.length > 4096) truncated++;
       const text = raw.slice(0, 4096).trim();
       const ts = text.match(stamp);
@@ -450,6 +456,8 @@ async function diagnose(paths, s, progress = () => {}) {
         let parts = (tail + chunk).split("\n");
         tail = parts.pop().slice(0, 4097);
         for (let raw of parts) parse(raw);
+        bytesRead += chunk.length;
+        report(bytesRead, { name: "Log lines", count: lines });
       }
       if (tail) parse(tail);
     } catch (e) {

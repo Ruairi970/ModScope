@@ -6,6 +6,10 @@ Fixes
 - Export: overwriting an existing file confirmed in the save dialog now works. The file extension is corrected automatically (and a second prompt appears if that would replace another file). Files are written to a temporary name and renamed. The success notice shows the path and a "Reveal in folder" button.
 - Errors no longer fade after six seconds. They stay until dismissed, with expandable details and a "Copy details" button.
 
+Faster scans
+- Scans are about 2 to 2.6 times faster on a 4-core PC for script-heavy mod lists (150 CK3-style mods: 5.3 s to 2.5 s; 400 mods: 19.7 s to 7.5 s). Files are read, hashed and parsed on worker threads and folded back in file order, so results are identical. The script parser and hashing are also faster on one thread. See [Performance](docs/Performance.md).
+- The scan footer shows a progress bar, "N of M files" and an estimated time left, which learns this PC's speed from the previous scan. Backups, recoveries and log reading show time left too.
+
 Releases and updates
 - Every push to `main` builds ModScope-Setup.exe, the portable ZIP and SHA256SUMS.txt on GitHub Actions and publishes them as a GitHub release (version = package.json major.minor + build number).
 - The installed app checks for a newer release at start-up and can download, verify, silently install and reopen itself. The portable copy links to the release page.
