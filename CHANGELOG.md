@@ -1,5 +1,12 @@
 # Unreleased · toward 0.4.0
 
+Mod list backups and quick testing
+
+- New **Mods → Backups & testing** tab. Backs up the game's own mod list file and restores it exactly, with what each backup changes compared with now. A backup is made before every change, including before a restore.
+- Quick test for CK3, XCOM 2 and RimWorld: a halving search turns off half of the remaining suspects each round and writes the list, so finding the mod behind an error takes a few launches instead of toggling mods by hand. Mods that need a turned-off mod go off with it; "Always keep on" holds frameworks. "Restore my list" undoes the whole test, and a banner shows while a test list is applied.
+- Stability Lab: "Apply this list for me" writes a trial's list to the game and verifies it in one step.
+- Start without launcher for CK3 and XCOM 2, so the launcher doesn't replace the test list.
+
 Fixes from testing a real 128-mod CK3 collection
 
 - CK3 Workshop mods whose folder has no `descriptor.mod` now take their name, version and requirements from `mod/ugc_<id>.mod`, as the game does. They were listed by Workshop number, and mods requiring them got false "Missing or external requirement" findings rated High.

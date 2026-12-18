@@ -18,7 +18,7 @@ ModScope opens with a short setup screen the first time you run it:
 
 After the scan, the dashboard shows what to review. To investigate a crash, select **Investigate a problem** and follow the guided steps ([how the guided investigation works](STAGE_1A.md)). You can rerun setup from **Settings → Game Library**. The [full walkthrough](docs/Guide.md) covers every page in detail.
 
-> ModScope only reads files. Test any change in a copy of your launcher playset and saves. [Learn more](docs/Limitations.md)
+> ModScope reads files. The one exception is **Mods → Backups & testing**, which changes the game's mod list file when you press Apply or Restore, after backing it up. Test any change in a copy of your saves. [Learn more](docs/Limitations.md)
 
 ## Build from source
 
@@ -36,14 +36,14 @@ You need Visual Studio 2022 or 2026 with the **Desktop development with C++** wo
 
 The first build runs `npm ci` and downloads the pinned Electron runtime into `obj\`, checking its SHA256. Everything you need afterwards is in `Release\`:
 
-| Path | What it is |
-| --- | --- |
-| `Release\ModScope\ModScope.exe` | The app. Run it straight from this folder |
-| `Release\Collector\ModScopeCollector.exe` | ModScope Collector |
-| `Release\Packages\ModScope-win-x64.zip` | Portable ZIP of the app |
-| `Release\Packages\ModScope-Setup.exe` | Per-user installer (only when NSIS is installed) |
-| `Release\Packages\Collector-portable.zip`, `ModScopeCollector.exe` | Collector ZIP and single-file launcher |
-| `Release\Packages\SHA256SUMS.txt` | Hashes of every package |
+| Path                                                               | What it is                                       |
+| ------------------------------------------------------------------ | ------------------------------------------------ |
+| `Release\ModScope\ModScope.exe`                                    | The app. Run it straight from this folder        |
+| `Release\Collector\ModScopeCollector.exe`                          | ModScope Collector                               |
+| `Release\Packages\ModScope-win-x64.zip`                            | Portable ZIP of the app                          |
+| `Release\Packages\ModScope-Setup.exe`                              | Per-user installer (only when NSIS is installed) |
+| `Release\Packages\Collector-portable.zip`, `ModScopeCollector.exe` | Collector ZIP and single-file launcher           |
+| `Release\Packages\SHA256SUMS.txt`                                  | Hashes of every package                          |
 
 Press F5 in Release to start the built app. In **Debug**, Build only installs packages and F5 runs ModScope from source with Electron. Right-click a project to build only ModScope or only the Collector. **Clean** removes that project's results. Close ModScope before rebuilding.
 

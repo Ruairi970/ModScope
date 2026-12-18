@@ -307,6 +307,49 @@ async function scan(a) {
     await w.getByText(/Profile Stable session/).waitFor();
     assert.equal(await w.locator("section").innerText(), beforeCancellation);
     assert.deepEqual(fs.readFileSync(config), original);
+    // Backups & testing: turn half the mods off in the game's list, then restore it.
+    // The game reads dlc_load.json from Documents; give it the same 150-mod list.
+    const live = p.join(
+      f.root,
+      "Paradox Interactive/Crusader Kings III/dlc_load.json",
+    );
+    f.put(
+      live,
+      JSON.stringify({ enabled_mods: ids.map((x) => "mod/ugc_" + x + ".mod") }),
+    );
+    const liveOriginal = fs.readFileSync(live);
+    await visit(15);
+    await w.getByText("Halving search").waitFor();
+    await click("ml-search");
+    await w.getByText("Test list applied").waitFor();
+    await w.getByText(/150 suspects left, 75 of them off now/).waitFor();
+    assert.equal(
+      JSON.parse(fs.readFileSync(live, "utf8")).enabled_mods.length,
+      75,
+    );
+    await snap("backups-testing");
+    // The error still happens with these off: the cause is in the 75 still on.
+    await click("ml-still");
+    await w.getByText(/75 suspects left, 38 of them off now/).waitFor();
+    assert.equal(
+      JSON.parse(fs.readFileSync(live, "utf8")).enabled_mods.length,
+      112,
+    );
+    await visit(0);
+    await w.getByText(/Test mod list applied: 38 of 150/).waitFor();
+    await click("nav", 15);
+    await click("ml-restore-test");
+    await w
+      .locator("footer")
+      .filter({ hasText: "full mod list is back" })
+      .waitFor();
+    assert.deepEqual(fs.readFileSync(live), liveOriginal);
+    assert.deepEqual(fs.readFileSync(config), original);
+    await w
+      .getByText(/Before test/)
+      .first()
+      .waitFor();
+    fs.rmSync(live);
     await require("./guided-ui")({
       win: () => w,
       click,

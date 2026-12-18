@@ -723,7 +723,15 @@ const Guide = (() => {
         ) +
         "<p>Use a separate playset and a save copy. Verification compares the configured local list, not runtime loading.</p>" +
         row(
-          button("Verify configuration", "verify", "", "primary"),
+          ModLists.can()
+            ? button("Apply this list for me", "apply", "", "primary")
+            : "",
+          button(
+            "Verify configuration",
+            "verify",
+            "",
+            ModLists.can() ? "" : "primary",
+          ),
           button("Confirm manually", "manual"),
           "<b>" + esc(t.verification) + "</b>",
         ) +
@@ -1114,6 +1122,25 @@ const Guide = (() => {
         t.verification = "Manually confirmed";
         timeline(c, "Manual verification", p.ids);
         break;
+      case "apply": {
+        // Back up the game's list, write this trial's target and verify it in one step.
+        const r = await ModLists.write(
+          p.ids,
+          "Before trial " + (t.history.length + 1),
+        );
+        const x = (d.modlist ??= { off: [], keep: [], testing: null });
+        x.testing ??= {
+          backup: r.backup,
+          order: Trials.active(s).map((j) => s.mods[j].path),
+          checklist: g.order,
+        };
+        x.testing.offCount = t.all.length - p.ids.length;
+        x.testing.time = Date.now();
+        const delta = Trials.diff(t, t.last, p.ids);
+        t.checked = [...delta.off, ...delta.on, ...delta.move];
+        a = "verify";
+      }
+      // falls through
       case "verify":
       case "answer": {
         if (
