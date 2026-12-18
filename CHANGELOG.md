@@ -1,3 +1,17 @@
+# Unreleased · toward 0.4.0
+
+Fixes
+- CK3 data folder: scans now use the real Documents folder reported by the desktop shell (OneDrive redirection included) and probe candidate Paradox folders. Settings shows the folder in use, where it came from and the folders checked, with a "Change data folder" button.
+- CK3 local mods whose `.mod` descriptor points outside `mod/` are now indexed automatically and bound to their `dlc_load.json` entry by descriptor filename. Paths that resolve to a drive or filesystem root are rejected. The "External mod path" warning now appears only when the target is missing.
+- Export: overwriting an existing file confirmed in the save dialog now works. The file extension is corrected automatically (and a second prompt appears if that would replace another file). Files are written to a temporary name and renamed. The success notice shows the path and a "Reveal in folder" button.
+- Errors no longer fade after six seconds. They stay until dismissed, with expandable details and a "Copy details" button.
+
+Added (not yet connected to Load Order or Stability Lab)
+- `core/managers/`: a read-only ManagerAdapter interface with a Paradox Launcher adapter (reads a copy of `launcher-v2.sqlite` with its WAL files, discovers the schema dynamically, falls back to `dlc_load.json` with a stated reason) and an Irony adapter (reads Irony's native collection ZIP and launcher-style collection JSON; detects Irony patch mods). Formats come from reading Irony's source and are not yet compared with files from a real machine.
+- Settings, CK3: "Export environment report". Records which launcher and manager files exist, sizes, database table and column names and value shapes. It contains no mod or playset names, and home, Documents and data-folder paths are replaced with placeholders.
+
+Tests: `tests/phase1.test.js`, `tests/desktop.test.js` (real `desktop.js` against a mocked Electron), `tests/managers.test.js`, and `tests/ui-errors.js` (real `ui/` in plain Chromium with a stubbed bridge).
+
 # ModScope 0.3.0 · Stage 1A preview
 
 Adds a persistent guided investigation with symptom-specific evidence, root groups, counterevidence, rescan tracking and history. Stability Lab supports differential checklists, read-only configuration verification, correction, dependency-aware interaction testing and confirmation. See [the guide](STAGE_1A.md) and [benchmark](STAGE_BENCH.md).

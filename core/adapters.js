@@ -3,7 +3,8 @@ const { j, lower, list, read, optional, kv } = require("./discovery"),
   fs = require("fs"),
   p = require("path"),
   os = require("os");
-const semver = require("semver");
+const semver = require("semver"),
+  { resolveUserDir } = require("./userdir");
 const specs = {
   1158310: [
     "Crusader Kings III",
@@ -62,15 +63,18 @@ function adapter(g) {
     "File fingerprints and structured key comparison only",
   ];
   let home = os.homedir(),
-    docs = g.docs || j(home, "Documents"),
-    local = process.env.LOCALAPPDATA || j(home, "AppData/Local");
+    local = process.env.LOCALAPPDATA || j(home, "AppData/Local"),
+    probed = null;
+  // g.docs is the real Documents folder from the desktop shell (it follows OneDrive
+  // redirection). Candidate folders are probed and the winner is reported to the UI.
+  const probe = (s) => (probed = resolveUserDir(g, s, { home }));
   let user =
     g.user ||
     {
       294100: j(local, "../LocalLow/Ludeon Studios/RimWorld by Ludeon Studios"),
       108600: j(home, "Zomboid"),
     }[g.id] ||
-    (sub ? j(docs, sub) : "");
+    (sub ? probe(sub).dir : "");
   let version = g.version,
     dirs = [j(g.dir, folder)],
     configs = [],
@@ -89,7 +93,7 @@ function adapter(g) {
     case "268500":
       if (g.wotc) {
         dirs = [j(g.dir, "XCom2-WarOfTheChosen/XComGame/Mods")];
-        if (!g.user) user = j(docs, "My Games/XCOM2 War of the Chosen");
+        if (!g.user) user = probe("My Games/XCOM2 War of the Chosen").dir;
       }
       configs = [j(user, "XComGame/Config/XComModOptions.ini")];
       logs = [j(user, "XComGame/Logs")];
@@ -168,6 +172,20 @@ function adapter(g) {
     configs,
     logs: [...logs, ...(g.logs || [])].filter(fs.existsSync),
     user,
+    userDir:
+      probed && probed.dir === user
+        ? {
+            path: user,
+            found: probed.found,
+            source: probed.source,
+            candidates: probed.candidates,
+          }
+        : {
+            path: user,
+            found: !!user && fs.existsSync(user),
+            source: g.user ? "Chosen by you" : user ? "Default location" : "",
+            candidates: [],
+          },
     vanilla,
     metadata: (m) => meta({ ...g, version }, m),
     order: () => order(g, configs[0], user),
@@ -554,6 +572,7 @@ function inventory(g, a, errors) {
   let mods = [],
     seen = new Set(),
     external = new Map(),
+    targets = new Map(),
     enabled;
   const pathKey = (f) =>
     process.platform === "win32" ? lower(p.resolve(f)) : p.resolve(f);
@@ -755,12 +774,16 @@ function inventory(g, a, errors) {
           )
             continue;
           let target = p.isAbsolute(v) ? p.resolve(v) : p.resolve(d, "..", v);
-          if (pathKey(p.dirname(target)) === pathKey(d))
-            external.set(pathKey(target), file);
-          else if (!mods.some((m) => pathKey(m.path) === pathKey(target)))
-            warn(
-              "External mod path not indexed. Add its parent manually: " + file,
-            );
+          if (pathKey(target) === pathKey(p.parse(target).root)) {
+            warn("Descriptor path is a drive or filesystem root: " + file);
+            continue;
+          }
+          // Bind by descriptor filename wherever the target lives, and index it
+          // automatically below so dlc_load.json entries always find a provider.
+          external.set(pathKey(target), file);
+          targets.set(pathKey(target), target);
+          if (!fs.existsSync(target))
+            warn("External mod path missing: " + file);
         } catch (e) {
           warn(e.message);
         }
@@ -771,7 +794,7 @@ function inventory(g, a, errors) {
       } else if (x.isDirectory()) add(j(d, x.name));
     }
   }
-  for (let d of external.keys()) add(d);
+  for (let t of targets.values()) add(t);
   if (g.id === "294100") {
     let data = j(g.dir, "Data");
     for (let x of children(data))

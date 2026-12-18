@@ -73,12 +73,38 @@ function modal(title, body) {
   dlg.scrollTop = 0;
 }
 let timer,
-  busy = false;
-function toast(t) {
+  busy = false,
+  lastError = "";
+// Plain notices fade after 6 s. Errors are sticky: they stay until dismissed and can be
+// copied, because a failed scan or import must never vanish unread.
+function toast(t, o = {}) {
   clearTimeout(timer);
   foot.hidden = false;
-  foot.innerHTML = esc(t) + (busy ? btn("Cancel", "cancel") : "");
-  if (!busy) timer = setTimeout(() => (foot.hidden = true), 6000);
+  foot.className = o.sticky ? "sticky" : "";
+  foot.innerHTML =
+    `<span>${esc(t)}</span>` +
+    (o.html || "") +
+    (busy ? btn("Cancel", "cancel") : "") +
+    (o.sticky ? btn("Copy details", "copy") + btn("Dismiss", "dismiss") : "");
+  if (!busy && !o.sticky) timer = setTimeout(() => (foot.hidden = true), 6000);
+}
+async function copyDetails() {
+  let b = foot.querySelector('[data-a="copy"]'),
+    done = (ok) => b && (b.textContent = ok ? "Copied" : "Copy failed");
+  try {
+    await navigator.clipboard.writeText(lastError);
+    return done(true);
+  } catch {}
+  let t = document.createElement("textarea");
+  t.value = lastError;
+  document.body.append(t);
+  t.select();
+  try {
+    done(document.execCommand("copy"));
+  } catch {
+    done(false);
+  }
+  t.remove();
 }
 api.progress((x) =>
   toast(
@@ -1179,11 +1205,40 @@ function reports() {
       pre(report()),
   );
 }
+// Shows which game data folder the last scan used and where it was found, so a wrong or
+// redirected Documents folder is visible instead of silently producing an empty scan.
+function userFolder(u) {
+  if (!u?.path) return "";
+  return (
+    `<p><strong>Data folder:</strong> ${esc(u.path)} ` +
+    (u.found
+      ? `<span class="good">(${esc(u.source)})</span>`
+      : `<span class="High">(not found. Use Change data folder to choose it)</span>`) +
+    "</p>" +
+    (u.candidates?.length > 1
+      ? "<details><summary>Folders checked</summary>" +
+        pre(
+          u.candidates
+            .map(
+              (c) =>
+                (c.exists ? "found   " : "missing ") +
+                c.path +
+                "  [" +
+                c.source +
+                "]",
+            )
+            .join("\n"),
+        ) +
+        "</details>"
+      : "")
+  );
+}
 function settings() {
   return (
     panel(
       "Game paths and scan limits",
       esc(g.dir) +
+        userFolder(s?.userDir) +
         pre({
           user: g.user,
           loadList: g.config,
@@ -1201,7 +1256,7 @@ function settings() {
             "489830",
             "377160",
           ].includes(g.id)
-            ? btn("User data folder", "user")
+            ? btn("Change data folder", "user")
             : "",
           [
             "1158310",
@@ -1216,8 +1271,12 @@ function settings() {
             ? btn("Activation file", "config")
             : "",
           btn("Add log folder", "logs"),
+          g.id === "1158310" ? btn("Export environment report", "envreport") : "",
           btn("Reset overrides", "reset"),
         ) +
+        (g.id === "1158310"
+          ? "<small>Environment report: lists which launcher files exist and how they are structured, so ModScope can be matched to your setup. It contains no mod or playset names, and home and Documents paths are replaced with placeholders. Review it before sharing.</small>"
+          : "") +
         row(
           input("version", "Game version", g.version),
           input("limit", "Text limit KiB", g.limit || 1024),
@@ -1273,7 +1332,9 @@ async function diagnose(path) {
   render();
 }
 async function output(text, ext = "json") {
-  if (await call("export", { text, ext })) toast("Export saved.");
+  let file = await call("export", { text, ext });
+  if (file)
+    toast("Export saved. " + file, { html: btn("Reveal in folder", "reveal") });
 }
 let comparing = [];
 function inspect(i) {
@@ -1482,6 +1543,9 @@ function rememberChecklist() {
 async function action(a, i) {
   if (a === "cancel") return call("cancel");
   if (a === "close") return dlg.close();
+  if (a === "dismiss") return (foot.hidden = true);
+  if (a === "copy") return copyDetails();
+  if (a === "reveal") return call("reveal");
   if (busy) return;
   if (a.startsWith("guide-")) return Guide.act(a.slice(6), i);
   let x = d?.profiles[i],
@@ -1556,6 +1620,8 @@ async function action(a, i) {
       g.limit = Math.min(4096, Math.max(16, Number(val("limit")) || 1024));
       g.wotc = $("#wotc")?.checked;
       return scan();
+    case "envreport":
+      return output(JSON.stringify(await job("envreport"), null, 2), "json");
     case "readRules": {
       let t = await call("import");
       if (t) $("#rules").value = t;
@@ -1975,12 +2041,25 @@ async function action(a, i) {
   render();
 }
 function error(e) {
+  e = e instanceof Error ? e : new Error(String(e));
+  // Electron prefixes IPC failures with "Error invoking remote method 'call': Error: ".
+  let message = e.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, "");
+  lastError = [
+    "ModScope error " + new Date().toISOString(),
+    "Game: " + (g?.name || "none"),
+    "Message: " + message,
+    e.stack ? "\n" + e.stack : "",
+  ].join("\n");
   if (dlg.open) {
     let p = document.createElement("p");
-    p.textContent = e.message;
+    p.textContent = message;
     p.className = "High";
     dlg.append(p);
-  } else toast(e.message);
+  } else
+    toast(message, {
+      sticky: true,
+      html: `<details><summary>Details</summary><small>May include file paths. Review before sharing.</small>${pre(lastError)}</details>`,
+    });
 }
 document.onclick = (e) => {
   let b = e.target.closest("[data-a]");

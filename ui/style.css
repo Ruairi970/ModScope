@@ -441,3 +441,14 @@ nav button {
 nav {
   overflow: auto;
 }
+footer.sticky {
+  border-color: #ff8187;
+}
+footer details {
+  margin-top: 8px;
+}
+footer pre {
+  max-height: 30vh;
+  overflow: auto;
+  white-space: pre-wrap;
+}

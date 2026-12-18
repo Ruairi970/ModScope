@@ -9,8 +9,9 @@ const {
   fs = require("fs"),
   p = require("path"),
   { Worker } = require("worker_threads"),
-  { read } = require("./core/discovery");
-let win, active;
+  { read } = require("./core/discovery"),
+  { EXPORT_TYPES, exportTarget, writeExport } = require("./core/exportfile");
+let win, active, lastExport;
 if (process.env.MODSCOPE_DATA)
   app.setPath("userData", process.env.MODSCOPE_DATA);
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -58,18 +59,34 @@ else
           return;
         }
         case "export": {
+          // Validate before the dialog opens so a bad request never discards the user's work.
+          if (!EXPORT_TYPES.includes(arg.ext) || typeof arg.text !== "string")
+            throw Error("Unsupported export.");
           let { filePath: f } = await dialog.showSaveDialog(win, {
             defaultPath: "ModScope." + arg.ext,
+            filters: [
+              { name: arg.ext.toUpperCase() + " file", extensions: [arg.ext] },
+            ],
           });
           if (!f) return false;
-          if (
-            !["html", "json", "md", "txt"].includes(arg.ext) ||
-            p.extname(f).slice(1) !== arg.ext
-          )
-            throw Error("Keep the report extension.");
-          fs.writeFileSync(f, arg.text, { flag: "wx" });
-          return true;
+          let t = exportTarget(f, arg.ext);
+          // The OS dialog confirmed overwriting the name it saw. If we added the extension,
+          // it never saw the final name, so ask again before replacing a file.
+          if (t.appended && fs.existsSync(t.file)) {
+            let { response } = await dialog.showMessageBox(win, {
+              type: "question",
+              buttons: ["Replace", "Cancel"],
+              defaultId: 1,
+              cancelId: 1,
+              message: p.basename(t.file) + " already exists. Replace it?",
+            });
+            if (response !== 0) return false;
+          }
+          return (lastExport = writeExport(f, arg.ext, arg.text));
         }
+        case "reveal":
+          if (lastExport) shell.showItemInFolder(lastExport);
+          return;
         case "launch":
           if (/^\d+$/.test(arg))
             return shell.openExternal("steam://rungameid/" + arg);
@@ -98,8 +115,16 @@ else
         default:
           if (active) throw Error("A job is running.");
           return new Promise((resolve, reject) => {
+            // The shell knows the real Documents folder (OneDrive redirection included);
+            // never trust a path the renderer supplied for it.
+            let g = arg?.g && { ...arg.g, docs: app.getPath("documents") };
             let w = (active = new Worker(p.join(__dirname, "worker.js"), {
-              workerData: { ...arg, op, db: p.join(data, "index.db") },
+              workerData: {
+                ...arg,
+                ...(g && { g }),
+                op,
+                db: p.join(data, "index.db"),
+              },
             }));
             function end(err, value) {
               if (active !== w) return;

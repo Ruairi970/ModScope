@@ -305,6 +305,7 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
       },
       logs: a.logs,
       vanilla: a.vanilla,
+      userDir: a.userDir,
     };
   } finally {
     db.close();

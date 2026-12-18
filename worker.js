@@ -2,7 +2,7 @@ const { parentPort, workerData } = require("worker_threads"),
   d = require("./core/diagnostics"),
   { scan } = require("./core/scan"),
   { discover } = require("./core/discovery");
-async function run({ op, g, path, db, s, deep }) {
+async function run({ op, g, path, db, s, deep, ironyPath }) {
   let progress = (x) => parentPort.postMessage({ progress: x });
   switch (op) {
     case "backup":
@@ -19,6 +19,8 @@ async function run({ op, g, path, db, s, deep }) {
       return d.diagnose(path, s, progress);
     case "save":
       return d.saveInfo(path, s, g);
+    case "envreport":
+      return require("./core/envreport").build(g, { ironyPath });
     case "rules":
       return require("./core/graph").validate(JSON.parse(path));
   }
