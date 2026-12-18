@@ -46,7 +46,10 @@ const Patch = (() => {
     for (const o of c.options)
       opts.push([
         o.mods[0],
-        (o.text == null ? "Remove it" : "Use") + " • " + o.mods.join(", "),
+        (o.text == null ? "Remove it" : "Use") +
+          " • " +
+          o.mods.join(", ") +
+          (o.current ? " (game uses this now)" : ""),
       ]);
     if (c.base != null) opts.push(["base", "Keep the game's version"]);
     return (

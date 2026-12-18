@@ -1,11 +1,37 @@
-// XCOM 2: two mods assign different values to one INI setting. The engine merges
-// mod configuration in an order ModScope cannot read, so a patch cannot prove it
-// wins. Every XCOM operation is therefore Assisted: the user picks the value, the
-// patch writes it, and ModScope later checks the game's merged INI to confirm.
+// XCOM 2: two mods assign different values to one INI setting. The user picks the
+// value, so every XCOM operation is Assisted. The game merges mod Config folders by
+// mod root (XComEngine.ini ModRootDirs, set by the XCOM 2 Launcher) and then by
+// folder name. ModScope uses that to predict which value the game uses now and
+// where the patch folder must go to load last. The game does not guarantee that
+// order, so ModScope still checks the game's merged INI after launch.
 const fs = require("fs"),
   p = require("path");
 const { lower } = require("../discovery");
 const { resolveCase } = require("./util");
+const launcher = require("../managers/xcom2Launcher");
+const FOLDER = "ModScopeCompatibilityPatch";
+
+// Predicted merge order of every enabled mod, ignoring an installed copy of the patch.
+function predict(s, g) {
+  let mods = (s.mods || [])
+    .filter((m) => m.enabled === true && m.path && !m.missing)
+    .filter((m) => lower(p.basename(m.path)) !== lower(FOLDER))
+    .map((m) => ({ id: m.id, path: m.path }));
+  try {
+    let r = launcher.configOrder(
+      {
+        userDir: s.userDir?.path || g?.user,
+        gameDir: s.dir || g?.dir,
+        wotc: g?.wotc,
+        amlPath: g?.amlPath,
+      },
+      mods,
+    );
+    return r.ok ? r : null;
+  } catch {
+    return null;
+  }
+}
 
 // Final scalar assignment for section/key in one file, with original casing.
 function value(file, section, key) {
@@ -35,7 +61,7 @@ function value(file, section, key) {
   }
   return hit;
 }
-function candidate(f, s) {
+function candidate(f, s, g) {
   let id = String(f.title).replace(/^Competing assignments • /, ""),
     m = id.match(/^(config\/[^/]+\.ini)\/(.+)\/([^/]+)$/);
   if (!m) return { tier: "Report only", reason: "Not a single INI setting." };
@@ -59,7 +85,28 @@ function candidate(f, s) {
       tier: "Report only",
       reason: "Fewer than two enabled mods disagree.",
     };
-  return { path, section, key, rows, fileName: p.basename(rows.at(-1).file) };
+  let order = predict(s, g),
+    rank = (i) =>
+      order?.order.find((x) => x.path === s.mods[i].path)?.position ?? null;
+  for (let r of rows) r.rank = rank(r.i);
+  let known = !!order && rows.every((r) => r.rank != null);
+  if (known) rows.sort((a, b) => a.rank - b.rank);
+  return {
+    path,
+    section,
+    key,
+    rows,
+    fileName: p.basename(rows.at(-1).file),
+    prediction: known
+      ? {
+          winner: rows.at(-1).i,
+          raw: rows.at(-1).raw,
+          basis: order.basis,
+          caveat: order.caveat,
+          roots: order.lastRoots(FOLDER),
+        }
+      : null,
+  };
 }
 // Read the user's merged INI (written by the game at start-up) and report
 // whether each chosen value is what the game actually used.
@@ -104,4 +151,4 @@ function descriptor(meta) {
     "",
   ].join("\r\n");
 }
-module.exports = { value, candidate, outcome, descriptor };
+module.exports = { value, candidate, outcome, descriptor, predict, FOLDER };
