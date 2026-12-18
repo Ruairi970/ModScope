@@ -1,0 +1,5 @@
+# Visual Studio and cmd.exe expect Windows line endings in these files.
+*.sln text eol=crlf
+*.vcxproj text eol=crlf
+*.vcxproj.filters text eol=crlf
+*.cmd text eol=crlf

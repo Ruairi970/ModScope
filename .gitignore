@@ -2,3 +2,9 @@ node_modules/
 dist/
 electron.zip
 *.log
+# Build results (Release\) and intermediate files (obj\)
+Release/
+obj/
+# Visual Studio user files
+.vs/
+*.vcxproj.user

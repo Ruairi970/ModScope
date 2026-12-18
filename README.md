@@ -26,7 +26,32 @@ This project uses Electron 41, JavaScript and Node SQLite. The bundled Chromium 
 
 Use Node 24 and npm. Run `npm ci`, `npm test`, `npm run accuracy` and `npm start` from the source root. npm run test:ui expects a Linux X display and Playwright's Electron driver. The test uses temporary data, an isolated Steam fixture and a test-only sandbox flag. Do not use test launch flags for normal operation.
 
-For Windows cross-packaging use Linux x64, curl, Info-ZIP zip/unzip and NSIS 3.11. Run npm run build with a fresh dist directory. The script downloads the pinned Windows Electron ZIP and checks its hash. ELECTRON_WIN can point to a predownloaded archive. MAKENSIS can specify a custom executable. Set NSISDIR when using a relocated installation. OUTPUT changes the destination. NO_SETUP=1 skips NSIS. Rebuilding uses pinned inputs but timestamps and NSIS output may vary. Build staging directories remain under the OS temporary directory. Runtime licenses travel with the distribution.
+### Build in Visual Studio (Windows x64)
+
+You need Visual Studio 2022 or 2026 with the **Desktop development with C++** workload, [Node.js 24](https://nodejs.org) and, for the installers, [NSIS 3](https://nsis.sourceforge.io). Git for Windows is not required.
+
+1. Open `ModScope.sln`.
+2. Pick **Release** and **x64** in the toolbar.
+3. Choose **Build > Build Solution** (Ctrl+Shift+B).
+
+The first build runs `npm ci` and downloads the pinned Electron runtime into `obj\`, checking its SHA256. Everything you need afterwards is in `Release\`:
+
+| Path | What it is |
+| --- | --- |
+| `Release\ModScope\ModScope.exe` | The app. Run it straight from this folder |
+| `Release\Collector\ModScopeCollector.exe` | ModScope Collector |
+| `Release\Packages\ModScope-win-x64.zip` | Portable ZIP of the app |
+| `Release\Packages\ModScope-Setup.exe` | Per-user installer (only when NSIS is installed) |
+| `Release\Packages\Collector-portable.zip`, `ModScopeCollector.exe` | Collector ZIP and single-file launcher |
+| `Release\Packages\SHA256SUMS.txt` | Hashes of every package |
+
+Press F5 in Release to start the built app. In **Debug**, Build only installs packages and F5 runs ModScope from source with Electron. Right-click a project to build only ModScope or only the Collector. **Clean** removes that project's results. Close ModScope before rebuilding.
+
+From a command prompt, `msbuild ModScope.sln /p:Configuration=Release /p:Platform=x64` does the same.
+
+### Build from the command line
+
+`npm run build` builds the app on Windows or Linux and `node collector/build.js` builds the Collector, both into `Release\`. Linux needs curl, Info-ZIP zip/unzip and NSIS 3.11. ELECTRON_WIN can point to a predownloaded archive. MAKENSIS can specify a custom executable. Set NSISDIR when using a relocated installation. OUTPUT changes the destination. NO_SETUP=1 skips NSIS. Without NSIS the installers are skipped with a warning. Rebuilding uses pinned inputs but timestamps and NSIS output may vary. Runtime licenses travel with the distribution.
 
 See [troubleshooting](docs/Troubleshooting.md) and [adapter development](docs/Adapters.md).
 
