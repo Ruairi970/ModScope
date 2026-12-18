@@ -63,6 +63,21 @@ Each linked title is the original Workshop item. Items are paired by ID. The Req
 * **Bannerlord.** The [SubModule reference](https://docs.bannerlordmodding.com/_xmldocs/submodule.html) and [BUTR launcher fixture](https://github.com/BUTR/Bannerlord.LauncherManager/blob/master/src/Bannerlord.LauncherManager.Native.TypeScript/test/Modules/Bannerlord.UIExtenderEx/SubModule.xml) show module IDs, versions and dependencies. XML assets with a common registry name can combine while individual object IDs collide. Treat shared XML keys as leads. The adapter cannot determine object-level winners from the registry name.
 * **Gates of Hell.** Public examples include [a v1.046.0 mod.info](https://github.com/Jim00000/superman/blob/v1.046.0-mod/mod.info) and a community manager's [options.set](https://github.com/alexbdka/goh-mod-manager/blob/main/tests/resources/options.set) and [mod.info](https://github.com/alexbdka/goh-mod-manager/blob/main/tests/resources/mod.info) fixtures. These support bounded brace-form inspection and activation hints. They do not define a complete engine grammar, version policy or binary archive format.
 
+### Suggested fixes for log messages
+
+ModScope proposes a specific change for a grouped log message only when the scan indexed the identifier, file or plugin that the message names. The proposal uses exact lookups, never similar names.
+
+| Message shape | Indexed evidence | Suggested fix |
+| --- | --- | --- |
+| Missing master | Master absent, disabled, or ordered below the plugin that needs it | Install it, enable it, or move it above the dependent plugin |
+| Missing or unknown identifier | Defined only by a disabled mod | Enable that mod, or disable the mods that use the identifier |
+| Missing or unknown identifier | Base definition removed by a replace_path | Restore the definition below the replacing mod, or disable the user |
+| Missing or unknown identifier | Defined by a loaded mod | Check that file and line for an earlier syntax error, a skipped version folder or a later removal |
+| Duplicate or already defined | Two or more loaded mods define it | Keep one, or load a patch that merges them last |
+| Harmony or patching failure, version mismatch | The line names a loaded mod | Update that mod, then test it alone with its requirements |
+
+Scope and event target failures are runtime context problems and do not receive a missing definition fix. Every proposal carries its basis and a confidence level. Test it in a duplicate playset before changing the real one.
+
 ## Runtime evidence
 
 Sessions are inferred from file and startup markers, then grouped by normalized message within a session. Counts and timestamps describe repetition. A direct, unique active path or definition match is stronger than a name, shared basename, caller reference or related namespace. Unknown activation weakens the association. Disabled and missing items can explain references without participating in the active ranking. An explicit different game identity can suppress attribution.

@@ -1,5 +1,6 @@
 const { files } = require("./scan"),
   { tracker } = require("./estimate"),
+  { advise } = require("./advice"),
   { lower, read } = require("./discovery"),
   { xml, many, script } = require("./formats"),
   fs = require("fs");
@@ -503,6 +504,7 @@ async function diagnose(paths, s, progress = () => {}) {
       rank.set(x.i, item);
     }
     group.evidence = [...evidence];
+    advise(group, s);
   }
   return {
     time: Date.now(),
