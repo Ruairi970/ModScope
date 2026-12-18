@@ -201,11 +201,14 @@ function loadTimes(files = []) {
   return out;
 }
 
-function loadCard(times, history = []) {
+function loadCard(times, history = [], gameId = "") {
   if (!times.length)
     return {
       notes: [
-        "Load time: no log with both timestamps and a loading-finished marker was found. RimWorld's Player.log has no timestamps, so it cannot be measured.",
+        "Load time: no log with both timestamps and a loading-finished marker was found." +
+          (gameId === "294100"
+            ? " RimWorld's Player.log has no timestamps, so it cannot be measured."
+            : " Launch the game once to the main menu, then run this report again."),
       ],
       cards: [],
     };

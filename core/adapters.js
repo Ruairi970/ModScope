@@ -89,6 +89,20 @@ function adapter(g) {
       dirs = [j(user, "mod")];
       configs = [j(user, "dlc_load.json")];
       vanilla = j(g.dir, "game");
+      if (!version)
+        try {
+          // The launcher's own settings carry the installed game version,
+          // for example rawVersion "1.19.0.6".
+          let s = JSON.parse(
+            optional(j(g.dir, "launcher/launcher-settings.json")).replace(
+              /^\uFEFF/,
+              "",
+            ) || "{}",
+          );
+          version = (s.rawVersion || s.version || "").match(
+            /^\d+(?:\.\d+){1,3}/,
+          )?.[0];
+        } catch {}
       break;
     case "268500":
       if (g.wotc) {
@@ -695,6 +709,9 @@ function inventory(g, a, errors) {
       m.publishedId,
       m.external && p.basename(m.external),
       workshop && "ugc_" + workshop + ".mod",
+      // CK3 saves, dlc_load.json and Irony list descriptors as "mod/<file>.mod".
+      m.external && "mod/" + p.basename(m.external),
+      workshop && g.id === "1158310" && "mod/ugc_" + workshop + ".mod",
       path,
     ]
       .filter(Boolean)
@@ -704,6 +721,38 @@ function inventory(g, a, errors) {
     m.activationSource = "Unknown";
     mods.push(m);
   }
+  // CK3: read every launcher descriptor (mod/*.mod) before any folder is indexed,
+  // so a Workshop folder without its own descriptor.mod still gets the name,
+  // version and dependencies the game reads from mod/ugc_<id>.mod.
+  if (g.id === "1158310")
+    for (let d of a.dirs)
+      for (let f of children(d).filter(
+        (x) => x.isFile() && /\.mod$/i.test(x.name),
+      ))
+        try {
+          let file = j(d, f.name),
+            v = script(read(file)).find((x) => x.k === "path")?.v;
+          if (
+            typeof v !== "string" ||
+            !v ||
+            v.includes("..") ||
+            /^[\\/]{2}/.test(v)
+          )
+            continue;
+          let target = p.isAbsolute(v) ? p.resolve(v) : p.resolve(d, "..", v);
+          if (pathKey(target) === pathKey(p.parse(target).root)) {
+            warn("Descriptor path is a drive or filesystem root: " + file);
+            continue;
+          }
+          // Bind by descriptor filename wherever the target lives, and index it
+          // automatically below so dlc_load.json entries always find a provider.
+          external.set(pathKey(target), file);
+          targets.set(pathKey(target), target);
+          if (!fs.existsSync(target))
+            warn("External mod path missing: " + file);
+        } catch (e) {
+          warn(e.message);
+        }
   // Inventory Workshop entries before any equivalent custom paths. Never infer
   // subscription from an installation receipt or a leftover item directory.
   for (let lib of new Set(g.libraries || [g.lib].filter(Boolean))) {
@@ -761,32 +810,6 @@ function inventory(g, a, errors) {
   }
   for (let d of a.dirs) {
     let entries = children(d);
-    if (g.id === "1158310")
-      for (let f of entries.filter((x) => x.isFile() && /\.mod$/i.test(x.name)))
-        try {
-          let file = j(d, f.name),
-            v = script(read(file)).find((x) => x.k === "path")?.v;
-          if (
-            typeof v !== "string" ||
-            !v ||
-            v.includes("..") ||
-            /^[\\/]{2}/.test(v)
-          )
-            continue;
-          let target = p.isAbsolute(v) ? p.resolve(v) : p.resolve(d, "..", v);
-          if (pathKey(target) === pathKey(p.parse(target).root)) {
-            warn("Descriptor path is a drive or filesystem root: " + file);
-            continue;
-          }
-          // Bind by descriptor filename wherever the target lives, and index it
-          // automatically below so dlc_load.json entries always find a provider.
-          external.set(pathKey(target), file);
-          targets.set(pathKey(target), target);
-          if (!fs.existsSync(target))
-            warn("External mod path missing: " + file);
-        } catch (e) {
-          warn(e.message);
-        }
     for (let x of entries) {
       if (["489830", "377160"].includes(g.id) && d === a.vanilla) {
         if (x.isFile() && /\.(esm|esp|esl)$/i.test(x.name))

@@ -3,8 +3,11 @@
 // Rules (fail closed):
 //   - every provider agrees, or only one provider changed a key from the base: Safe
 //   - two providers made different changes, or a provider removed a key: Assisted
-//   - without a base, a key absent from a provider means that provider never touched it
-function merge(base, providers) {
+//   - without a base, a key absent from a provider means that provider never touched it,
+//     unless `wholeFile` is set: then each provider's copy replaces every earlier copy
+//     (CK3 same-path files), so a key that an earlier provider has and a later one
+//     lacks was removed on purpose, and is treated as a removal
+function merge(base, providers, { wholeFile = false } = {}) {
   let keys = [],
     seen = new Set();
   for (let m of [base, ...providers.map((x) => x.map)])
@@ -17,7 +20,10 @@ function merge(base, providers) {
     // Without a base, absence is "not touched": only defined values compete.
     let changed = base
       ? rows.filter((x) => (x.v?.norm ?? null) !== (b?.norm ?? null))
-      : rows.filter((x) => x.v);
+      : rows.filter(
+          (x, i) =>
+            x.v || (wholeFile && rows.slice(0, i).some((y) => y.v)),
+        );
     let groups = new Map();
     for (let x of changed) {
       let n = x.v?.norm ?? null;

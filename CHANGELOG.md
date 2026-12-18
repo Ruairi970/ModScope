@@ -1,5 +1,18 @@
 # Unreleased · toward 0.4.0
 
+Fixes from testing a real 128-mod CK3 collection
+
+- CK3 Workshop mods whose folder has no `descriptor.mod` now take their name, version and requirements from `mod/ugc_<id>.mod`, as the game does. They were listed by Workshop number, and mods requiring them got false "Missing or external requirement" findings rated High.
+- CK3 game version is read from `launcher/launcher-settings.json`, so findings no longer say "Version: Unknown".
+- A requirement that names a loaded mod with an extra tag, such as "A Game of Thrones (AGOT)" for "A Game of Thrones", is matched and shown as an informational "Requirement matched by similar name" instead of a High missing requirement.
+- Patch Builder (CK3): the game reads only the last copy of a file, so an entry an earlier mod has and a later mod drops is now treated as a removal you decide on. Safe merges no longer bring back what a compatch removed on purpose. Files inside `.git` and other dot folders are no longer listed.
+- Save check and list import accept `mod/ugc_<id>.mod`, the form saves, `dlc_load.json` and Irony use. Every mod in a CK3 save was shown as missing.
+- Irony: the collections and the selected one are read from Irony's own database (`Database_*.json`), read only.
+- Stability Lab: size-limit notes from a large mod list no longer stop a trial from being verified automatically. Only problems reading the active list do.
+- Crash diagnosis flags a log or crash report written by a different game version from the one installed. CK3 "Invalid supported_version in file: mod/ugc_<id>.mod" messages now name the mod, and say when it is disabled and the message is harmless.
+- Optimise shows "Reading mod N of M" while it reads mods, and the load-time note no longer mentions RimWorld on other games.
+- Snapshot compare says "No changes since this snapshot" instead of showing `[]`.
+
 Fixes
 
 - CK3 data folder: scans now use the real Documents folder reported by the desktop shell (OneDrive redirection included) and probe candidate Paradox folders. Settings shows the folder in use, where it came from and the folders checked, with a "Change data folder" button.

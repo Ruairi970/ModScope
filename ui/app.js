@@ -2276,7 +2276,13 @@ async function action(a, i) {
       d.profiles.forEach((y) => (y.working = y === x));
       break;
     case "Compare":
-      return modal("Changes since " + x.name, pre(changes(x, s)));
+      return modal(
+        "Changes since " + x.name,
+        ((c) =>
+          c.length ? pre(c) : "<p>No changes since this snapshot.</p>")(
+          changes(x, s),
+        ),
+      );
     case "Duplicate":
       d.profiles.unshift({
         ...x,

@@ -67,9 +67,25 @@ function providers(mods) {
     for (let key of [m.id, m.workshop, m.publishedId]) add(ids, key, i);
     for (let key of m.alias) add(aliases, key, i);
   });
-  return (name, strict = false) => [
+  // Loose title match: "A Game of Thrones (AGOT)" finds "A Game of Thrones".
+  // Used only when nothing matches exactly, and reported as a similar-name match.
+  let loose = new Map();
+  const fold = (x) =>
+    lower(x)
+      .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+      .replace(/[^a-z0-9+]+/g, " ")
+      .trim();
+  mods.forEach((m, i) => {
+    for (let key of [m.name, ...m.alias]) {
+      let k = fold(key || "");
+      if (k.length >= 4) add(loose, k, i);
+    }
+  });
+  const find = (name, strict = false) => [
     ...(ids.get(lower(name)) || (!strict && aliases.get(lower(name))) || []),
   ];
+  find.loose = (name) => [...(loose.get(fold(name)) || [])];
+  return find;
 }
 function cycleIn(next) {
   let done = new Set();
@@ -375,13 +391,17 @@ function graph(g, mods, issue) {
         if (!name) continue;
         const r = sources.get(type + "|" + lower(name)),
           source = r?.source || "",
-          all = lookup(
-            name,
+          strict =
             !personal.includes(r) &&
-              (["294100", "108600", "261550", "268500"].includes(g.id) ||
-                !!source),
-          ),
-          available = all.filter(
+            (["294100", "108600", "261550", "268500"].includes(g.id) ||
+              !!source);
+        let all = lookup(name, strict),
+          similar = false;
+        if (!all.length && !strict && type !== "incompatible") {
+          all = lookup.loose(name);
+          similar = all.length > 0;
+        }
+        const available = all.filter(
             (x) => !mods[x].missing && mods[x].status !== "Empty",
           ),
           on = available.filter((x) => mods[x].enabled);
@@ -395,6 +415,17 @@ function graph(g, mods, issue) {
           let pair = type + "|" + x;
           if (done.has(pair)) continue;
           done.add(pair);
+          if (similar)
+            issue(
+              "Dependency",
+              "Informational",
+              "Requirement matched by similar name • " +
+                name +
+                " → " +
+                mods[x].name,
+              [i, x],
+              "Check that this is the mod the author meant. Exact names or Workshop IDs avoid the guess.",
+            );
         }
         const policy = personal.includes(r)
           ? "Personal rule"

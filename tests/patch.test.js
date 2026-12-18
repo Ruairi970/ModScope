@@ -197,7 +197,14 @@ test("CK3 plan, build, verify, status and removal", async () => {
   let by = Object.fromEntries(plan.ops.map((x) => [x.target, x]));
   assert.equal(by["common/traits/00_traits.txt"].tier, "Safe");
   assert.equal(by["common/defines/00_defines.txt"].tier, "Safe");
-  assert.equal(by["localization/english/kingdom_l_english.yml"].tier, "Safe");
+  // Mod 3's copy lacks "one", which mod 1 has. CK3 reads only the last copy, so the
+  // drop may be deliberate (a compatch emptying a file): the user decides.
+  let locOp = by["localization/english/kingdom_l_english.yml"];
+  assert.equal(locOp.tier, "Assisted");
+  assert.deepEqual(
+    locOp.choices.map((c) => c.key),
+    ["one"],
+  );
   // common/a.txt: three mods disagree on one value with no base reachable.
   assert.equal(by["common/a.txt"].tier, "Assisted");
   assert.equal(by["common/a.txt"].choices[0].key, "test");
@@ -224,8 +231,12 @@ test("CK3 plan, build, verify, status and removal", async () => {
       selected: [
         ...plan.ops.filter((x) => x.tier === "Safe").map((x) => x.id),
         assisted.id,
+        locOp.id,
       ],
-      choices: { [assisted.id]: { test: "1" } },
+      choices: {
+        [assisted.id]: { test: "1" },
+        [locOp.id]: { one: "1" },
+      },
     }),
     t.db,
   );

@@ -261,6 +261,10 @@ function correlator(s) {
       for (let i of aliases.get(m[1]) || [])
         if (String(s.mods[i].workshop) === m[1])
           link(i, m[1], "Workshop ID", "Strong");
+    // CK3 names a mod by its launcher descriptor, e.g. "file: mod/ugc_123.mod".
+    for (let m of t.matchAll(/(?:mod\/)?([\w.-]+\.mod)\b/g))
+      for (let i of aliases.get(m[1]) || [])
+        link(i, m[0], "launcher descriptor", "Strong");
     for (let m of t.matchAll(/[a-z0-9_./-]+/g)) {
       let term = m[0].replace(/[.]+$/, "");
       if (term.includes("/")) {
@@ -481,6 +485,44 @@ async function diagnose(paths, s, progress = () => {}) {
           " differs from the selected game. Associations withheld for this session.",
       );
     }
+  // A crash or log written by a different game version than the one installed
+  // usually means the game updated (or was rolled back) under the mod list.
+  const minor = (v) => String(v || "").match(/^\d+\.\d+/)?.[0];
+  for (let [n, session] of sessions.entries()) {
+    if (session.excluded || !session.version || !s.version) continue;
+    if (minor(session.version) === minor(s.version)) continue;
+    if (groups.size >= 5000) break;
+    let loc = {
+      file: session.file,
+      line: session.start + 1,
+      stamp: session.firstTime || null,
+      time: items.find((x) => x.file === session.file)?.time,
+    };
+    groups.set(n + 1 + "|version", {
+      key:
+        "Log written by game version " +
+        session.version +
+        ", but version " +
+        s.version +
+        " is installed",
+      category: "Game version mismatch",
+      severity: "High",
+      strength: "Strong",
+      action:
+        "Mods built for " +
+        minor(s.version) +
+        " may not work on " +
+        minor(session.version) +
+        ". Check whether the game updated, roll back with Steam betas, or update the mods.",
+      count: 1,
+      first: loc,
+      last: loc,
+      matches: [],
+      stack: [],
+      context: [],
+      session: n + 1,
+    });
+  }
   for (let group of groups.values()) {
     let evidence = new Map();
     if (sessions[group.session - 1].excluded) group.matches = [];
