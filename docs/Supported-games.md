@@ -1,13 +1,13 @@
 # ModScope 0.2 · Game coverage
 
-Use this page to choose an activation source and decide which findings need manual confirmation. [Diagnostic rules and sources](DIAGNOSTIC_RULES.md) describes the evidence for each check. Findings refer to a local scan. No game, save or mod code is run during analysis. None of these adapters has been certified against a live installation.
+Use this page to choose an activation source and decide which findings need manual confirmation. [Diagnostic rules and sources](Diagnostic-rules.md) describes the evidence for each check. Findings refer to a local scan. No game, save or mod code is run during analysis. None of these adapters has been certified against a live installation.
 
 ## Before interpreting results
 
 * Select the installation by Steam App ID. **Add mod folder** expects the parent of individual mod directories. For a skipped link or junction, add the real parent explicitly. Check for incomplete Workshop downloads and unavailable drives.
 * In **Settings**, point **User data folder** at the game's own folder under Documents or its equivalent. Use **Activation file** to override a default below. If a launcher maintains several profiles, confirm the profile in that launcher. A selected file can reflect an earlier run.
-* **Load Order** can import or manually record the active set. A saved checklist takes precedence over automatic activation until reset. This is a user assertion. Verify it whenever the launcher changes. An installed item, an active list entry and a mod that actually initialized in game are three different observations.
-* Automatic log locations below are candidates. Import a file or folder in **Crash Diagnostics** for redirected folders, mod managers, crash reporters and games with no known default. Use UTF-8 text. A log association identifies a place to investigate. Preserve a working playset and test on copies.
+* **Mods → Load Order** can import or manually record the active set. A saved checklist takes precedence over automatic activation until reset. This is a user assertion. Verify it whenever the launcher changes. An installed item, an active list entry and a mod that actually initialized in game are three different observations.
+* Automatic log locations below are candidates. Import a file or folder in **Diagnose → Crashes** for redirected folders, mod managers, crash reporters and games with no known default. Use UTF-8 text. A log association identifies a place to investigate. Preserve a working playset and test on copies.
 
 ## Inventory and activation
 

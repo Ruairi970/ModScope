@@ -9,7 +9,7 @@ Page instfiles
 Section
 InitPluginsDir
 SetOutPath "$PLUGINSDIR\Collector"
-File /r "${ROOT}/Collector/*"
+File /r "${SRC}/*"
 HideWindow
 ExecWait '"$PLUGINSDIR\Collector\ModScopeCollector.exe"'
 IfErrors 0 done

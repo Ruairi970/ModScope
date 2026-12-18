@@ -186,6 +186,10 @@ function discover(extra = []) {
           errors.push(f.name + " " + e.message);
         }
   }
-  return { games, errors };
+  return {
+    games,
+    errors,
+    libraries: [...libs].filter((x) => fs.existsSync(x)),
+  };
 }
 module.exports = { list, read, optional, lower, kv, discover, j };

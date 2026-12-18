@@ -8,7 +8,11 @@ const { chromium } = require("playwright-core"),
   p = require("path"),
   assert = require("node:assert/strict");
 const root = p.join(__dirname, "../ui"),
-  types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+  types = {
+    ".html": "text/html",
+    ".js": "text/javascript",
+    ".css": "text/css",
+  };
 const server = http.createServer((req, res) => {
   let f = p.join(root, req.url === "/" ? "index.html" : req.url.split("?")[0]);
   if (!f.startsWith(root) || !fs.existsSync(f)) return res.writeHead(404).end();
@@ -22,9 +26,11 @@ const server = http.createServer((req, res) => {
 (async () => {
   await new Promise((r) => server.listen(0, r));
   const browser = await chromium.launch(),
-    page = await (await browser.newContext({
-      permissions: ["clipboard-read", "clipboard-write"],
-    })).newPage(),
+    page = await (
+      await browser.newContext({
+        permissions: ["clipboard-read", "clipboard-write"],
+      })
+    ).newPage(),
     failures = [];
   await page.clock.install();
   await page.addInitScript(() => {
@@ -52,8 +58,13 @@ const server = http.createServer((req, res) => {
   await page.evaluate(() =>
     error(
       Object.assign(
-        new Error("Error invoking remote method 'call': Error: Scan failed: disk gone"),
-        { stack: "Error: Scan failed: disk gone\n    at scan (core/scan.js:1:1)" },
+        new Error(
+          "Error invoking remote method 'call': Error: Scan failed: disk gone",
+        ),
+        {
+          stack:
+            "Error: Scan failed: disk gone\n    at scan (core/scan.js:1:1)",
+        },
       ),
     ),
   );
@@ -71,19 +82,26 @@ const server = http.createServer((req, res) => {
   // Details are collapsed until opened, and contain the stack.
   assert.equal(await foot.locator("details").evaluate((d) => d.open), false);
   await foot.locator("summary").click();
-  assert.match(await foot.locator("pre").textContent(), /at scan \(core\/scan\.js/);
+  assert.match(
+    await foot.locator("pre").textContent(),
+    /at scan \(core\/scan\.js/,
+  );
 
   // Copy details.
   await foot.locator('[data-a="copy"]').click();
-  await page.waitForFunction(() =>
-    document.querySelector('footer [data-a="copy"]')?.textContent === "Copied",
+  await page.waitForFunction(
+    () =>
+      document.querySelector('footer [data-a="copy"]')?.textContent ===
+      "Copied",
   );
   let clip = await page.evaluate(() => navigator.clipboard.readText());
   assert.match(clip, /Message: Scan failed: disk gone/);
   assert.match(clip, /at scan \(core\/scan\.js/);
 
   // Errors are escaped, not injected.
-  await page.evaluate(() => error(new Error("<img src=x onerror=window.__x=1>")));
+  await page.evaluate(() =>
+    error(new Error("<img src=x onerror=window.__x=1>")),
+  );
   assert.equal(await page.evaluate(() => window.__x), undefined);
   assert.equal(await foot.locator("img").count(), 0);
 
@@ -94,9 +112,15 @@ const server = http.createServer((req, res) => {
   // A3: export toast shows the saved path and a working Reveal button.
   await page.evaluate(() => output("{}", "json"));
   await foot.waitFor();
-  assert.match(await foot.textContent(), /Export saved\. C:\\Users\\me\\Documents\\ModScope\.json/);
+  assert.match(
+    await foot.textContent(),
+    /Export saved\. C:\\Users\\me\\Documents\\ModScope\.json/,
+  );
   await foot.locator('[data-a="reveal"]').click();
-  assert.deepEqual(await page.evaluate(() => window.__calls.at(-1)), ["reveal", undefined]);
+  assert.deepEqual(await page.evaluate(() => window.__calls.at(-1)), [
+    "reveal",
+    undefined,
+  ]);
 
   // A1: the data folder panel shows the source, the candidates and a missing-folder warning.
   let html = await page.evaluate(() =>
@@ -105,8 +129,16 @@ const server = http.createServer((req, res) => {
       found: true,
       source: "Windows Documents folder",
       candidates: [
-        { path: "D:\\OneDrive\\Documents\\Paradox Interactive\\Crusader Kings III", exists: true, source: "Windows Documents folder" },
-        { path: "C:\\Users\\me\\Documents\\Paradox Interactive\\Crusader Kings III", exists: false, source: "Default Documents folder" },
+        {
+          path: "D:\\OneDrive\\Documents\\Paradox Interactive\\Crusader Kings III",
+          exists: true,
+          source: "Windows Documents folder",
+        },
+        {
+          path: "C:\\Users\\me\\Documents\\Paradox Interactive\\Crusader Kings III",
+          exists: false,
+          source: "Default Documents folder",
+        },
       ],
     }),
   );
@@ -114,7 +146,9 @@ const server = http.createServer((req, res) => {
   assert.match(html, /Windows Documents folder/);
   assert.match(html, /missing C:/);
   assert.match(
-    await page.evaluate(() => userFolder({ path: "X", found: false, source: "s", candidates: [] })),
+    await page.evaluate(() =>
+      userFolder({ path: "X", found: false, source: "s", candidates: [] }),
+    ),
     /not found\. Use Change data folder/,
   );
   assert.equal(await page.evaluate(() => userFolder(undefined)), "");

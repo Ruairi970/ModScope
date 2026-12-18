@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="App">
+      <UniqueIdentifier>{A72ABC08-AEA2-565F-BFB7-295F0ADC3DF1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="core">
+      <UniqueIdentifier>{964004E8-B54E-5BBF-8702-7DFDA9AB4BBF}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="core\managers">
+      <UniqueIdentifier>{EABBE7DC-6B5F-5480-94B7-AC3F936F44DC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ui">
+      <UniqueIdentifier>{3438891B-DA09-5FD5-93E5-4B723813994E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="docs">
+      <UniqueIdentifier>{0166F747-376B-5284-AF8D-97A4779003EC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="tests">
+      <UniqueIdentifier>{AAEFC704-3379-5287-BC7F-79FE2374181A}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="tests\accuracy">
+      <UniqueIdentifier>{2808EAD9-A298-5A44-A9F5-3B41491697BE}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Build">
+      <UniqueIdentifier>{08577367-3F5B-5599-82A6-81C23EFB6BC3}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\desktop.js">
+      <Filter>App</Filter>
+    </None>
+    <None Include="..\worker.js">
+      <Filter>App</Filter>
+    </None>
+    <None Include="..\preload.js">
+      <Filter>App</Filter>
+    </None>
+    <None Include="..\package.json">
+      <Filter>App</Filter>
+    </None>
+    <None Include="..\core\*.js">
+      <Filter>core</Filter>
+    </None>
+    <None Include="..\core\managers\*.js">
+      <Filter>core\managers</Filter>
+    </None>
+    <None Include="..\ui\*">
+      <Filter>ui</Filter>
+    </None>
+    <None Include="..\README.md">
+      <Filter>docs</Filter>
+    </None>
+    <None Include="..\CHANGELOG.md">
+      <Filter>docs</Filter>
+    </None>
+    <None Include="..\docs\*.md">
+      <Filter>docs</Filter>
+    </None>
+    <None Include="..\tests\*.js">
+      <Filter>tests</Filter>
+    </None>
+    <None Include="..\tests\accuracy\*">
+      <Filter>tests\accuracy</Filter>
+    </None>
+    <None Include="..\package.js">
+      <Filter>Build</Filter>
+    </None>
+    <None Include="..\installer.nsi">
+      <Filter>Build</Filter>
+    </None>
+    <None Include="tools.js">
+      <Filter>Build</Filter>
+    </None>
+    <None Include="vs-build.cmd">
+      <Filter>Build</Filter>
+    </None>
+  </ItemGroup>
+</Project>

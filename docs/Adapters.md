@@ -1,6 +1,6 @@
 # Adapter development
 
-Check the [current matrix](../SUPPORTED_GAMES.md) and [rule evidence](../DIAGNOSTIC_RULES.md) before extending the scanner.
+Check the [current matrix](Supported-games.md) and [rule evidence](Diagnostic-rules.md) before extending the scanner.
 
 ## Extend
 
@@ -10,4 +10,4 @@ core/formats.js emits key, kind, val digest, short sample and optional line. Sco
 
 Rules are local JSON arrays edited in Settings. Use game (numeric ID as a string), mod and other (aliases), and type from requires, optional, before, after, incompatible or patch. The first mod loads before the second for before. A patch lists other as a candidate. range and gameRange gate a rule against coerced semantic versions. otherRange issues a version check. An action can explain a version issue. Source, date and confidence may be retained as notes. Personal rules start empty. Sourced CK3 checks are separate. Validation checks shape, ranges and some direct contradictions. Longer cycles appear in the graph.
 
-Keep game-specific passes isolated like core/ck3.js, core/xcom.js and core/rimworld.js. Make precedence explicit in core/layers.js. Use core/evidence.js for shared presentation and fingerprint logic. Include an expected clean control, a conflict, disabled or ambiguous providers and an invalid input. Document the source, retrieval date, supported versions and unknowns. Run the commands in [Testing](../TESTING.md).
+Keep game-specific passes isolated like core/ck3.js, core/xcom.js and core/rimworld.js. Make precedence explicit in core/layers.js. Use core/evidence.js for shared presentation and fingerprint logic. Include an expected clean control, a conflict, disabled or ambiguous providers and an invalid input. Document the source, retrieval date, supported versions and unknowns. Run the commands in [Testing](Testing.md).

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Visual Studio wrapper around the Node.js build. Build runs build\vs-build.cmd,
+     which calls npm and collector\build.js. Results land in Release\ at the solution root. -->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <ProjectGuid>{63ADC3B5-82A6-4CBC-8056-0695CB8C974A}</ProjectGuid>
+    <Keyword>MakeFileProj</Keyword>
+    <RootNamespace>Collector</RootNamespace>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Makefile</ConfigurationType>
+    <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\'))</RepoRoot>
+    <OutDir>$(RepoRoot)Release\</OutDir>
+    <IntDir>$(RepoRoot)obj\vs\$(MSBuildProjectName)\$(Configuration)\</IntDir>
+    <NMakeBuildCommandLine>call "$(RepoRoot)build\vs-build.cmd" Collector $(Configuration) build</NMakeBuildCommandLine>
+    <NMakeReBuildCommandLine>call "$(RepoRoot)build\vs-build.cmd" Collector $(Configuration) rebuild</NMakeReBuildCommandLine>
+    <NMakeCleanCommandLine>call "$(RepoRoot)build\vs-build.cmd" Collector $(Configuration) clean</NMakeCleanCommandLine>
+    <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
+    <LocalDebuggerWorkingDirectory>$(RepoRoot)</LocalDebuggerWorkingDirectory>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'">
+    <NMakeOutput>$(RepoRoot)Release\Collector\ModScopeCollector.exe</NMakeOutput>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'">
+    <NMakeOutput>$(RepoRoot)node_modules\electron\dist\electron.exe</NMakeOutput>
+    <LocalDebuggerCommandArguments>collector</LocalDebuggerCommandArguments>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\collector\*.js" />
+    <None Include="..\collector\*.html" />
+    <None Include="..\collector\package.json" />
+    <None Include="..\collector\README.md" />
+    <None Include="..\collector\launcher.nsi" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

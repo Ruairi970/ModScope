@@ -14,7 +14,7 @@ Tests: `tests/phase1.test.js`, `tests/desktop.test.js` (real `desktop.js` agains
 
 # ModScope 0.3.0 · Stage 1A preview
 
-Adds a persistent guided investigation with symptom-specific evidence, root groups, counterevidence, rescan tracking and history. Stability Lab supports differential checklists, read-only configuration verification, correction, dependency-aware interaction testing and confirmation. See [the guide](STAGE_1A.md) and [benchmark](STAGE_BENCH.md).
+Adds a persistent guided investigation with symptom-specific evidence, root groups, counterevidence, rescan tracking and history. Stability Lab supports differential checklists, read-only configuration verification, correction, dependency-aware interaction testing and confirmation. See [the guide](docs/Stage-1A.md) and [benchmark](docs/Stage-bench.md).
 
 # ModScope 0.2.0 · Windows x64 preview
 
@@ -26,4 +26,4 @@ Adds a persistent guided investigation with symptom-specific evidence, root grou
 - Reuses hashing buffers and limits high-frequency ownership terms. The largest measured first scan improved. Peak memory increased and repeat scans varied.
 - Adds benchmark fixtures, public example replay, diagnostic sources, Linux desktop regression coverage and repeatable packaging checks.
 
-Review [installation and usage](README.md), [audit](AUDIT.md) and [measured accuracy](ACCURACY_REPORT.md) before changing a playset.
+Review [installation and usage](README.md), [audit](docs/Audit.md) and [measured accuracy](docs/Accuracy.md) before changing a playset.

@@ -1,29 +1,23 @@
+// Builds the Windows x64 release of ModScope Collector into Release\:
+//   Release\Collector\ModScopeCollector.exe     the app, ready to run
+//   Release\Packages\Collector-portable.zip     portable ZIP of that folder
+//   Release\Packages\ModScopeCollector.exe      single-file launcher (needs NSIS)
 const fs = require("fs"),
   p = require("path"),
-  run = (name, ...args) =>
-    require("child_process").execFileSync(name, args, { stdio: "inherit" });
+  t = require("../build/tools");
 process.chdir(p.join(__dirname, ".."));
-const win = process.env.ELECTRON_WIN,
-  root = fs.mkdtempSync(p.join(require("os").tmpdir(), "collector-")),
-  out = p.resolve(process.env.OUTPUT || "dist"),
-  dest = p.join(root, "Collector"),
-  app = p.join(dest, "resources/app");
-if (
-  require("crypto")
-    .createHash("sha256")
-    .update(fs.readFileSync(win))
-    .digest("hex") !==
-  "43f2f823a263ee7d3ac71282e26c417c9e4417bbefdfa97ede3fde15daf5a46d"
-)
-  throw Error("Check Electron 41.10.7 x64 archive");
-fs.mkdirSync(out, { recursive: true });
-console.log(root);
-run("unzip", "-q", win, "-d", dest);
+const zip = t.runtime(),
+  out = t.output(),
+  dest = p.join(out, "Collector"),
+  app = p.join(dest, "resources", "app"),
+  pkgs = t.packages();
+t.remove(dest);
+t.extract(zip, dest);
 fs.renameSync(
   p.join(dest, "electron.exe"),
   p.join(dest, "ModScopeCollector.exe"),
 );
-fs.mkdirSync(p.join(app, "collector"), { recursive: true });
+t.mkdir(p.join(app, "collector"));
 fs.writeFileSync(
   p.join(app, "package.json"),
   JSON.stringify({ ...require("./package.json"), main: "collector/main.js" }),
@@ -39,16 +33,9 @@ for (const f of [
 ])
   fs.copyFileSync(p.join("collector", f), p.join(app, "collector", f));
 fs.cpSync("core", p.join(app, "core"), { recursive: true });
-for (const [dir, info] of Object.entries(
-  require("../package-lock.json").packages,
-))
-  if (dir && !info.dev) fs.cpSync(dir, p.join(app, dir), { recursive: true });
-process.chdir(root);
-run("zip", "-qr", "-1", p.join(out, "Collector-portable.zip"), "Collector");
-run(
-  process.env.MAKENSIS || "makensis",
-  "-V2",
-  "-DOUT=" + out,
-  "-DROOT=" + root,
-  p.join(__dirname, "launcher.nsi"),
-);
+t.dependencies(app);
+t.zip(out, "Collector", p.join(pkgs, "Collector-portable.zip"));
+t.remove(p.join(pkgs, "ModScopeCollector.exe"));
+t.nsis(p.join(__dirname, "launcher.nsi"), { SRC: dest, OUT: pkgs });
+t.sums();
+console.log("ModScope Collector built in " + out);

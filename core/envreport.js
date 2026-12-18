@@ -19,17 +19,25 @@ const FILES = [
   "launcher-v2_openbeta.sqlite",
 ];
 const note = (list, text) => list.length < 100 && list.push(text);
-const kind = (v) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
+const kind = (v) =>
+  v === null ? "null" : Array.isArray(v) ? "array" : typeof v;
 function describe(v) {
   if (Array.isArray(v))
-    return { type: "array", length: v.length, itemTypes: [...new Set(v.slice(0, 50).map(kind))] };
-  if (v && typeof v === "object") return { type: "object", keys: Object.keys(v).slice(0, 60) };
+    return {
+      type: "array",
+      length: v.length,
+      itemTypes: [...new Set(v.slice(0, 50).map(kind))],
+    };
+  if (v && typeof v === "object")
+    return { type: "object", keys: Object.keys(v).slice(0, 60) };
   return { type: kind(v) };
 }
 // mods_registry.json is a map keyed by generated IDs. Keys are noise, entry shape is signal.
 function describeRegistry(v) {
-  let values = v && typeof v === "object" && !Array.isArray(v) ? Object.values(v) : null;
-  if (!values || !values.every((x) => x && typeof x === "object")) return describe(v);
+  let values =
+    v && typeof v === "object" && !Array.isArray(v) ? Object.values(v) : null;
+  if (!values || !values.every((x) => x && typeof x === "object"))
+    return describe(v);
   let keys = new Set(),
     status = {};
   for (let x of values.slice(0, 50)) for (let k of Object.keys(x)) keys.add(k);
@@ -37,17 +45,27 @@ function describeRegistry(v) {
     let s = typeof x.status === "string" ? x.status : "(none)";
     status[s] = (status[s] || 0) + 1;
   }
-  return { type: "map", entries: values.length, entryKeys: [...keys].slice(0, 60), statusCounts: status };
+  return {
+    type: "map",
+    entries: values.length,
+    entryKeys: [...keys].slice(0, 60),
+    statusCounts: status,
+  };
 }
 function describeJson(name, userDir, notes) {
   let file = p.join(userDir, name);
   try {
-    if (fs.statSync(file).size > 33554432) return { error: "larger than 32 MiB, not read" };
+    if (fs.statSync(file).size > 33554432)
+      return { error: "larger than 32 MiB, not read" };
     let json = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
     if (name === "mods_registry.json") return describeRegistry(json);
     let out = describe(json);
     if (json && typeof json === "object" && !Array.isArray(json))
-      out.values = Object.fromEntries(Object.entries(json).slice(0, 30).map(([k, x]) => [k, describe(x)]));
+      out.values = Object.fromEntries(
+        Object.entries(json)
+          .slice(0, 30)
+          .map(([k, x]) => [k, describe(x)]),
+      );
     if (name === "dlc_load.json" && Array.isArray(json?.enabled_mods)) {
       let shapes = { workshopStyle: 0, localStyle: 0, other: 0 };
       for (let d of json.enabled_mods)
@@ -68,7 +86,11 @@ function classifyPath(d, userDir) {
   if (typeof d !== "string" || !d) return "none";
   let x = d.replaceAll("\\", "/").toLowerCase();
   if (x.includes("/steamapps/workshop/")) return "steamWorkshop";
-  if (userDir && x.startsWith(userDir.replaceAll("\\", "/").toLowerCase() + "/mod/")) return "userModFolder";
+  if (
+    userDir &&
+    x.startsWith(userDir.replaceAll("\\", "/").toLowerCase() + "/mod/")
+  )
+    return "userModFolder";
   return "elsewhere";
 }
 function probeLauncher(file, userDir, notes) {
@@ -94,20 +116,35 @@ function probeLauncher(file, userDir, notes) {
       for (let [t, cols] of Object.entries(schema.tables))
         out.tables[t] = {
           columns: cols.map((c) => c.name + (c.type ? " " + c.type : "")),
-          rows: q('SELECT COUNT(*) AS n FROM "' + t.replaceAll('"', '""') + '"')?.[0]?.n ?? null,
+          rows:
+            q(
+              'SELECT COUNT(*) AS n FROM "' + t.replaceAll('"', '""') + '"',
+            )?.[0]?.n ?? null,
         };
       if (has("playsets", "isActive")) {
-        let r = q("SELECT isActive AS v, COUNT(*) AS n FROM playsets GROUP BY isActive");
-        out.playsets = { isActiveValues: r && Object.fromEntries(r.map((x) => [String(x.v), x.n])) };
+        let r = q(
+          "SELECT isActive AS v, COUNT(*) AS n FROM playsets GROUP BY isActive",
+        );
+        out.playsets = {
+          isActiveValues:
+            r && Object.fromEntries(r.map((x) => [String(x.v), x.n])),
+        };
       }
       if (has("playsets_mods", "position")) {
-        out.positionStorage = q("SELECT typeof(position) AS t, COUNT(*) AS n FROM playsets_mods GROUP BY 1");
-        out.positionSamples = q("SELECT position FROM playsets_mods ORDER BY position LIMIT 3")?.map((x) => x.position);
+        out.positionStorage = q(
+          "SELECT typeof(position) AS t, COUNT(*) AS n FROM playsets_mods GROUP BY 1",
+        );
+        out.positionSamples = q(
+          "SELECT position FROM playsets_mods ORDER BY position LIMIT 3",
+        )?.map((x) => x.position);
       }
       for (let c of ["source", "status"])
         if (has("mods", c)) {
-          let r = q('SELECT "' + c + '" AS v, COUNT(*) AS n FROM mods GROUP BY 1');
-          (out.mods ||= {})[c + "Counts"] = r && Object.fromEntries(r.map((x) => [String(x.v), x.n]));
+          let r = q(
+            'SELECT "' + c + '" AS v, COUNT(*) AS n FROM mods GROUP BY 1',
+          );
+          (out.mods ||= {})[c + "Counts"] =
+            r && Object.fromEntries(r.map((x) => [String(x.v), x.n]));
         }
       if (has("mods", "dirPath")) {
         let counts = {};
@@ -140,7 +177,11 @@ function probeLauncher(file, userDir, notes) {
 function redactor(known) {
   let pairs = known
     .filter(([a]) => typeof a === "string" && a.length > 3)
-    .flatMap(([a, b]) => [[a, b], [a.replaceAll("\\", "/"), b], [a.replaceAll("/", "\\"), b]])
+    .flatMap(([a, b]) => [
+      [a, b],
+      [a.replaceAll("\\", "/"), b],
+      [a.replaceAll("/", "\\"), b],
+    ])
     .sort((a, b) => b[0].length - a[0].length);
   const text = (s) => {
     for (let [a, b] of pairs) s = s.split(a).join(b);
@@ -186,14 +227,20 @@ async function build(g, opts = {}) {
       },
       notes,
     };
-  if (!exists) note(notes, "Paradox data folder not found. Nothing else could be probed.");
+  if (!exists)
+    note(notes, "Paradox data folder not found. Nothing else could be probed.");
   else {
     for (let name of FILES)
       for (let n of [name, name + "-wal", name + "-shm"]) {
         let f = p.join(userDir, n);
         try {
           let s = fs.statSync(f);
-          report.files.push({ name: n, exists: true, bytes: s.size, modified: s.mtime.toISOString() });
+          report.files.push({
+            name: n,
+            exists: true,
+            bytes: s.size,
+            modified: s.mtime.toISOString(),
+          });
         } catch {
           if (n === name) report.files.push({ name: n, exists: false });
         }
@@ -202,8 +249,17 @@ async function build(g, opts = {}) {
       if (report.files.some((f) => f.name === name && f.exists))
         report.json[name] = describeJson(name, userDir, notes);
     let db = launcher._internal.dbFile(ctx);
-    if (db) report.launcher = { file: p.basename(db), ...probeLauncher(db, userDir, notes) };
-    else report.launcher = { file: null, readable: false, error: "No launcher database file" };
+    if (db)
+      report.launcher = {
+        file: p.basename(db),
+        ...probeLauncher(db, userDir, notes),
+      };
+    else
+      report.launcher = {
+        file: null,
+        readable: false,
+        error: "No launcher database file",
+      };
     try {
       report.managers = await detectAll(ctx);
     } catch (e) {
