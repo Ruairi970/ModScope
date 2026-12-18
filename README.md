@@ -16,7 +16,7 @@ ModScope opens with a short setup screen the first time you run it:
 2. **Pick a game.** Games with full support are listed first. Other Steam games get basic file checks.
 3. **Scan.** ModScope indexes the game's mods and checks dependencies. If your mods live outside the game and Workshop folders, add their parent folder first.
 
-After the scan, the dashboard shows what to review. To investigate a crash, select **Investigate a problem** and follow the guided steps ([how the guided investigation works](STAGE_1A.md)). You can rerun setup from **Game Library**. The [full walkthrough](docs/Guide.md) covers every page in detail.
+After the scan, the dashboard shows what to review. To investigate a crash, select **Investigate a problem** and follow the guided steps ([how the guided investigation works](STAGE_1A.md)). You can rerun setup from **Settings → Game Library**. The [full walkthrough](docs/Guide.md) covers every page in detail.
 
 > ModScope only reads files. Test any change in a copy of your launcher playset and saves. [Learn more](docs/Limitations.md)
 

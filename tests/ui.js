@@ -27,7 +27,10 @@ function click(a, i) {
     .click();
 }
 async function visit(i) {
-  await click("nav", i);
+  // The sidebar groups views into sections; open the section, then its tab.
+  const first = await w.evaluate((i) => groupOf(i)[2][0], i);
+  await click("nav", first);
+  if (first !== i) await click("nav", i);
 }
 async function dialogPath(path) {
   await app.evaluate(({ dialog }, file) => {

@@ -33,6 +33,31 @@ const paths = [
   "M3 6h5m4 0h9M3 17h10m4 0h4M8 4h4v4H8zM13 15h4v4h-4z",
 ];
 paths.push("M10 3a7 7 0 1 0 0 14a7 7 0 1 0 0 -14M15 15l6 6");
+// Sidebar sections. Each groups one or more views (indexes into `pages`); a section
+// with several views shows them as tabs. The first view is the section's default.
+const groups = [
+  ["Dashboard", 0, [0, "Overview"], [12, "Investigation"]],
+  ["Mods", 2, [2, "Installed"], [4, "Load Order"]],
+  ["Compatibility", 3, [3]],
+  ["Stability Lab", 5, [5]],
+  ["Diagnose", 6, [6, "Crashes"], [7, "Saves"], [10, "Reports"]],
+  ["Snapshots", 9, [8, "Profiles"], [9, "History"]],
+  ["Settings", 11, [11, "Settings"], [1, "Game Library"]],
+];
+const groupOf = (i) => groups.find((x) => x.slice(2).some((v) => v[0] === i));
+function tabs() {
+  const views = groupOf(page).slice(2);
+  return views.length > 1
+    ? '<div class="tabs" role="tablist">' +
+        views
+          .map(
+            ([i, name]) =>
+              `<button role="tab" aria-selected="${i === page}" class="${i === page ? "active" : ""}" data-a="nav" data-i="${i}">${esc(name)}</button>`,
+          )
+          .join("") +
+        "</div>"
+    : "";
+}
 const esc = (x) =>
   String(x ?? "—")
     .replaceAll("&", "&amp;")
@@ -254,7 +279,7 @@ function go(i) {
   render();
 }
 // First-run setup: find Steam, pick one game, scan it. Shown until the first scan
-// finishes or the user skips it, and again from Game Library on request.
+// finishes or the user skips it, and again from Settings → Game Library on request.
 function welcome() {
   const libs = state.libraries || [],
     games = state.games.map((x, i) => ({ ...x, i })),
@@ -325,14 +350,15 @@ function render() {
     main.innerHTML = welcome();
     return;
   }
-  $("nav").innerHTML = pages
+  const group = groupOf(g ? page : 1);
+  $("nav").innerHTML = groups
     .map(
-      (x, i) =>
-        `<button class="${i === page ? "active" : ""}" data-a="nav" data-i="${i}"><svg viewBox="0 0 24 24"><path d="${paths[i]}"/></svg>${x}</button>`,
+      (x) =>
+        `<button class="${x === group ? "active" : ""}" data-a="nav" data-i="${x[2][0]}"><svg viewBox="0 0 24 24"><path d="${paths[x[1]]}"/></svg>${x[0]}</button>`,
     )
     .join("");
   $("header").innerHTML =
-    `<h1 class="grow">${pages[page]}</h1>` +
+    `<h1 class="grow">${group[0]}</h1>` +
     (g
       ? select(
           "game",
@@ -344,6 +370,7 @@ function render() {
       : "");
   if (page === 1 || !g) {
     main.innerHTML =
+      (g ? tabs() : "") +
       panel(
         "Find your games",
         "<p>Choose a Steam root or a library containing steamapps. For a manual game, select the game installation first, then add the folder containing its mods.</p>" +
@@ -376,44 +403,48 @@ function render() {
     return;
   }
   if (page !== 11 && !s) {
-    main.innerHTML = panel(
-      g.name,
-      "<p>Run a quick scan to index installed mods and check dependencies. If mods live elsewhere, add their parent folder first. Scans leave game files untouched.</p>" +
-        row(
-          btn("Add mod folder", "extra", state.selected),
-          btn("Configure paths", "nav", 11),
-          btn("Scan now", "scan", "", "primary"),
-        ),
-    );
+    main.innerHTML =
+      tabs() +
+      panel(
+        g.name,
+        "<p>Run a quick scan to index installed mods and check dependencies. If mods live elsewhere, add their parent folder first. Scans leave game files untouched.</p>" +
+          row(
+            btn("Add mod folder", "extra", state.selected),
+            btn("Configure paths", "nav", 11),
+            btn("Scan now", "scan", "", "primary"),
+          ),
+      );
     return;
   }
-  main.innerHTML = [
-    dashboard,
-    null,
-    manager,
-    () =>
-      row(
-        btn(
-          "Group and investigate",
-          Guide.currentCase() ? "guide-return" : "guide-new",
-        ),
-      ) + compat(),
-    order,
-    () => Guide.lab() + (Guide.currentCase() ? "" : lab()),
-    () =>
-      row(
-        btn(
-          "Investigate a problem",
-          Guide.currentCase() ? "guide-return" : "guide-new",
-        ),
-      ) + crash(),
-    saves,
-    profiles,
-    () => historyView() + Guide.history(),
-    reports,
-    settings,
-    Guide.view,
-  ][page]();
+  main.innerHTML =
+    tabs() +
+    [
+      dashboard,
+      null,
+      manager,
+      () =>
+        row(
+          btn(
+            "Group and investigate",
+            Guide.currentCase() ? "guide-return" : "guide-new",
+          ),
+        ) + compat(),
+      order,
+      () => Guide.lab() + (Guide.currentCase() ? "" : lab()),
+      () =>
+        row(
+          btn(
+            "Investigate a problem",
+            Guide.currentCase() ? "guide-return" : "guide-new",
+          ),
+        ) + crash(),
+      saves,
+      profiles,
+      () => historyView() + Guide.history(),
+      reports,
+      settings,
+      Guide.view,
+    ][page]();
 }
 
 const labels = [
@@ -1984,7 +2015,7 @@ async function action(a, i) {
             if (JSON.stringify(items) !== JSON.stringify(detected)) {
               detected = items;
               if (page === 6) render();
-              toast("Diagnostic files changed. Review in Crash Diagnostics.");
+              toast("Diagnostic files changed. Review in Diagnose › Crashes.");
             }
           } catch (e) {
             error(e);
