@@ -55,7 +55,9 @@ module.exports = async ({
   await c("verify");
   await win().getByText("Mismatch", { exact: true }).waitFor();
   await c("answer", 1);
+  // The sticky error also carries the message in its details, so match the toast text.
   await win()
+    .locator("footer > span")
     .getByText(/Verify or confirm/)
     .waitFor();
   const auto = async (ids, outcome) => {

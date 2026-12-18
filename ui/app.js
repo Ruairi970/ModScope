@@ -131,7 +131,8 @@ let db,
   detected = [],
   watcher,
   fmt = 0,
-  session = 0;
+  session = 0,
+  setupPick = null;
 const known = () => d.profiles.find((x) => x.working),
   current = () => d.profiles.find((x) => x.id === d.active),
   diag = () => d.sessions[session];
@@ -201,10 +202,18 @@ async function job(op, arg = {}) {
 async function discover() {
   let r = await job("discover", { path: state.roots });
   state.errors = r.errors;
+  state.libraries = r.libraries || [];
   for (let x of r.games) {
     let old = state.games.find((y) => y.dir === x.dir);
     if (old) Object.assign(old, x);
     else state.games.push(x);
+  }
+  if (!state.setup && setupPick == null) {
+    // Preselect only when the choice is obvious: exactly one installed, supported game.
+    let only = state.games.flatMap((x, i) =>
+      x.supported && !x.missing ? [i] : [],
+    );
+    if (only.length === 1) state.selected = setupPick = only[0];
   }
   await choose(state.selected);
 }
@@ -220,6 +229,10 @@ async function scan(deep = false) {
     throw e;
   }
   s = d.scan = result;
+  if (!state.setup) {
+    state.setup = true;
+    page = 0;
+  }
   Guide.onScan();
   d.history.unshift(snapshot(s));
   d.history.length = Math.min(d.history.length, 40);
@@ -240,7 +253,78 @@ function go(i) {
   main.scrollTop = 0;
   render();
 }
+// First-run setup: find Steam, pick one game, scan it. Shown until the first scan
+// finishes or the user skips it, and again from Game Library on request.
+function welcome() {
+  const libs = state.libraries || [],
+    games = state.games.map((x, i) => ({ ...x, i })),
+    steamGames = games.filter((x) => x.lib),
+    listed = games.filter((x) => x.supported || !x.lib),
+    others = games.filter((x) => !x.supported && x.lib),
+    chosen = state.games[setupPick];
+  const step = (n, title, body, done) =>
+    `<div class="panel step${done ? " done" : ""}"><h2><span class="num">${done ? "✓" : n}</span>${esc(title)}</h2>${body}</div>`;
+  const choice = (x) =>
+    `<button class="choice${x.i === setupPick ? " active" : ""}" aria-pressed="${x.i === setupPick}" data-a="setup-pick" data-i="${x.i}"><span class="grow"><b>${esc(x.name)}</b><small>${esc(x.dir)}</small></span>` +
+    (x.missing
+      ? '<small class="High">Not installed</small>'
+      : x.supported
+        ? '<small class="tag">Full support</small>'
+        : "<small>Basic checks</small>") +
+    "</button>";
+  const find = libs.length
+    ? `<p>Found ${libs.length} Steam ${libs.length === 1 ? "library" : "libraries"} with ${steamGames.length} installed ${steamGames.length === 1 ? "game" : "games"}.</p>` +
+      `<details><summary>Library folders</summary>${pre(libs)}</details>` +
+      row(btn("Add another library", "library"))
+    : "<p>Steam wasn't found automatically. Choose your Steam folder, or add a game folder directly.</p>" +
+      row(
+        btn(
+          "Choose Steam folder",
+          "library",
+          "",
+          games.length ? "" : "primary",
+        ),
+        btn("Add game folder", "manual"),
+      );
+  const list = games.length
+    ? listed.map(choice).join("") +
+      (others.length
+        ? `<details${listed.length ? "" : " open"}><summary>Other Steam games (${others.length}) · basic checks only</summary>${others.map(choice).join("")}</details>`
+        : "") +
+      row(btn("My game isn't listed", "manual"))
+    : "<p>No games found yet.</p>";
+  const scanStep = !chosen
+    ? "<p>Pick a game above.</p>"
+    : chosen.missing
+      ? `<p class="High">${esc(chosen.name)} isn't installed at this location. Pick another game or connect its drive.</p>`
+      : `<p>ModScope indexes the mods for ${esc(chosen.name)} and checks their dependencies. It only reads files: your game, mods and launcher stay unchanged.</p>` +
+        (chosen.extra?.length ? pre(chosen.extra) : "") +
+        row(
+          btn("Scan " + chosen.name, "scan", "", "primary"),
+          btn("Add mod folder", "extra", setupPick),
+        ) +
+        "<p><small>Keep mods outside the game and Workshop folders? Add their parent folder before scanning.</small></p>";
+  return (
+    '<div class="welcome"><p>Three steps to your first scan. Everything runs on this computer.</p>' +
+    step(1, "Find your games", find, libs.length || games.length) +
+    step(2, "Pick a game", list, chosen) +
+    step(3, "Scan", scanStep, false) +
+    row(btn("Skip setup", "setup-skip")) +
+    (state.errors?.length
+      ? `<details><summary>Discovery warnings (${state.errors.length})</summary>${pre(state.errors)}</details>`
+      : "") +
+    "</div>"
+  );
+}
+const safety = () =>
+  '<p class="note">Test changes on a copy of your playset and saves. <button class="link" data-a="safety">Learn more</button></p>';
 function render() {
+  $("nav").hidden = !state.setup;
+  if (!state.setup) {
+    $("header").innerHTML = '<h1 class="grow">Welcome to ModScope</h1>';
+    main.innerHTML = welcome();
+    return;
+  }
   $("nav").innerHTML = pages
     .map(
       (x, i) =>
@@ -267,6 +351,7 @@ function render() {
             btn("Discover Steam", "discover"),
             btn("Add library", "library"),
             btn("Add game", "manual", "", "primary"),
+            btn("Run setup again", "setup-again"),
           ) +
           join(state.errors || []),
       ) +
@@ -484,7 +569,7 @@ function dashboard() {
           btn("Review findings", "nav", 3),
           btn("Stability Lab", "nav", 5),
         ) +
-        "<details><summary>Capabilities and limitations</summary><p>Counts include findings you have labelled. A clean scan cannot establish stability.</p>" +
+        "<details><summary>Capabilities and limitations</summary><p>Counts include findings you have labelled.</p>" +
         Object.entries(s.capabilities || {})
           .map(
             ([k, v]) =>
@@ -500,7 +585,7 @@ function dashboard() {
         ? "<p>Confirm activation in Load Order before testing.</p>"
         : "") +
         (alerts.slice(0, 5).map(finding).join("") ||
-          "<p>No open warnings in scanned data. Reproduce the symptom in a duplicate playset.</p>"),
+          "<p>No open warnings in scanned data.</p>" + safety()),
     ) +
     "<div>" +
     panel(
@@ -788,7 +873,8 @@ function lab() {
   let l = d.lab;
   let setup = panel(
     "Classic manual trials",
-    "<p>Removing content may invalidate a save. First confirm the enabled set in Load Order. Duplicate your launcher playset for testing. Use copies of saves with cloud sync isolated. Report only the same symptom as a failure.</p>" +
+    "<p>Confirm the enabled set in Load Order first.</p>" +
+      safety() +
       row(
         select("mode", modes, 0),
         input("objective", "Reproduction steps", d.symptom || ""),
@@ -840,7 +926,7 @@ function lab() {
             ? "<p>Inventory changed. Finish and restart with current files.</p>"
             : "<p>" +
               esc(l.reason) +
-              " Enable only these mods in a duplicate launcher profile. Leave the original intact.</p>" +
+              " Enable only these mods in your test playset.</p>" +
               pre({
                 enable: list(delta.on),
                 disable: list(delta.off),
@@ -1271,7 +1357,9 @@ function settings() {
             ? btn("Activation file", "config")
             : "",
           btn("Add log folder", "logs"),
-          g.id === "1158310" ? btn("Export environment report", "envreport") : "",
+          g.id === "1158310"
+            ? btn("Export environment report", "envreport")
+            : "",
           btn("Reset overrides", "reset"),
         ) +
         (g.id === "1158310"
@@ -1556,6 +1644,33 @@ async function action(a, i) {
     case "choose":
       await choose(i);
       return go(0);
+    case "setup-pick":
+      setupPick = i;
+      await choose(i);
+      return render();
+    case "setup-skip":
+      state.setup = true;
+      await storage("settings", state);
+      return go(0);
+    case "setup-again":
+      state.setup = false;
+      setupPick = g ? state.selected : null;
+      return render();
+    case "safety":
+      return modal(
+        "Testing safely",
+        "<p>ModScope only reads files. Any change you make based on its results happens in your launcher or mod manager, so protect your setup first.</p><ul>" +
+          [
+            "Duplicate your launcher playset or profile and test in the copy. Leave the original intact.",
+            "Use copies of your saves, with cloud sync isolated. Removing content can invalidate a save.",
+            "Count a trial as a failure only when the same symptom appears.",
+            "Findings, log matches and recent changes point to places to look. They do not prove a cause, and a clean scan does not prove stability.",
+            "A mod named in a log may be a victim of another mod's problem. Retest suspects and controls before removing anything.",
+          ]
+            .map((x) => "<li>" + esc(x) + "</li>")
+            .join("") +
+          "</ul>",
+      );
     case "launch":
       return call("launch", g.id);
     case "library": {
@@ -1590,6 +1705,7 @@ async function action(a, i) {
       delete d.temp;
       dlg.close();
       await choose(state.games.length - 1);
+      if (!state.setup) setupPick = state.selected;
       return go(0);
     }
     case "extra": {
@@ -2043,7 +2159,10 @@ async function action(a, i) {
 function error(e) {
   e = e instanceof Error ? e : new Error(String(e));
   // Electron prefixes IPC failures with "Error invoking remote method 'call': Error: ".
-  let message = e.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, "");
+  let message = e.message.replace(
+    /^Error invoking remote method '[^']*': (Error: )?/,
+    "",
+  );
   lastError = [
     "ModScope error " + new Date().toISOString(),
     "Game: " + (g?.name || "none"),
@@ -2118,6 +2237,12 @@ async function init() {
     r.onerror = () => reject(r.error);
   });
   state = (await storage("settings")) || state;
+  if (state.setup == null) {
+    // Upgrades from 0.3: anyone who has already scanned a game skips first-run setup.
+    state.setup = false;
+    for (let x of state.games)
+      if ((await storage(x.dir))?.scan) state.setup = true;
+  }
   await discover();
   go(g ? 0 : 1);
 }

@@ -1,6 +1,6 @@
 # ModScope 0.3 · Windows x64 preview
 
-An offline desktop scanner and guided crash investigation tool. This is a partial implementation. Review [coverage](SUPPORTED_GAMES.md), [limits](docs/Limitations.md) and [test evidence](TESTING.md) before relying on results. The Windows builds are unsigned and have not run on Windows in this release cycle.
+An offline desktop scanner and guided crash investigation tool for modded games. This is a preview: see [supported games](SUPPORTED_GAMES.md) and [limits](docs/Limitations.md) before relying on results.
 
 ## Install
 
@@ -8,21 +8,17 @@ Use Windows 10 or 11 x64. Check SHA256SUMS.txt with PowerShell Get-FileHash befo
 
 Both builds use the current user's Electron data directory, normally %APPDATA%\\modscope. The portable program requires no installation but still saves settings there. Removing the program leaves personal data, archives and reports intact. The installer registers an uninstaller in Windows Settings. No account, password or API key is needed. Launch via Steam hands a numeric App ID to the installed Steam client and may cause Steam to connect or update.
 
-## Guided troubleshooting
+## Get started
 
-After scanning, select **Investigate a problem** on the dashboard. For trial verification, evidence grouping, answer corrections, recovery and private history export read the [Stage 1A guide](STAGE_1A.md). The [synthetic comparison](STAGE_BENCH.md) records switch counts with good, missing and misleading clues.
+ModScope opens with a short setup screen the first time you run it:
 
-## Investigate a crash with a large collection
+1. **Find your games.** ModScope looks for Steam and every library folder it uses. If Steam isn't found, choose your Steam folder or add a game folder directly.
+2. **Pick a game.** Games with full support are listed first. Other Steam games get basic file checks.
+3. **Scan.** ModScope indexes the game's mods and checks dependencies. If your mods live outside the game and Workshop folders, add their parent folder first.
 
-1. Open **Game Library**. Choose Select for your installation. Add library accepts the directory containing steamapps. Add game takes the installation directory and an optional numeric Steam ID. Use the correct ID for adapter detection. Add mod folder takes a parent whose immediate children are individual mods. Do not pick the folder of one mod. Settings accepts custom game user data, activation files for supported games and additional diagnostic folders. For CK3 use the directory containing dlc_load.json. For XCOM select the expansion if appropriate. Rescan after path changes.
-2. Select **Quick scan**. It hashes new and changed files. Full scan reads every indexed file again. Review coverage warnings first. The dashboard counts installed entries and unacknowledged findings. It does not estimate crash probability.
-3. In **Load Order**, confirm the actual enabled mods and position numbers from your launcher. Use **Import mod list** for an ordered text list with one Workshop ID, package ID, unique name or full path per line, up to 20,000 entries. Review the preview carefully. Unlisted mods will be off in the analysis. Unknown activation needs confirmation. Select all only if appropriate. Save & rescan stores this checklist within ModScope and supersedes automatic detection. Review the suggested order, then make any changes yourself in a duplicate launcher playset. Reset overrides in Settings clears custom paths, pins and activation overrides.
-4. Start with missing requirements and high-severity findings. **Mod Manager** searches IDs, names and paths. Open a mod for its metadata. **Compatibility** shows provider evidence, graph links and comparisons. High severity describes impact. Evidence strength describes how well the observation is supported. A confirmed file collision can be an intentional patch. Matching bytes usually need no action. Differing definitions can be benign, especially if inactive. Use Evidence to compare small loose text files, including a base copy if it exists.
-5. In **Crash Diagnostics**, open a single error log, drop files, or find recent logs. Prefer one failed session at a time. Review the first and last occurrences and the file, reference, definition or stack evidence behind each association. Compare against an earlier import from a successful run. A match may point to a victim. The last message may be unrelated.
-6. **Classic Stability Lab** uses manual trials. First duplicate your launcher profile. Protect the original saves and use separate copies with cloud synchronization isolated. Enter one precise objective, such as loading a copied campaign and opening the council. Delta is useful when two or more mods interact. Select any essential conversion or framework to keep throughout testing. Start with that baseline or an empty list when appropriate, then reproduce with the original set. A mod-dependent save may make a clean baseline impossible. Choose Invalid configuration in that case. For each test enable exactly the listed mods in the duplicate playset, launch, reproduce the same steps and record the outcome. Fail means the same symptom. Other failures are inconclusive. Resume retries the current configuration. The app remembers recorded trials. Restore the original launcher profile yourself when finished.
-7. Binary tries halves. Delta also tries complements and refines the partition. Pairs prioritizes shared findings and log associations. Regression compares current files and order to a working snapshot. Repeat records five decisive trials. No mode proves safety. Retest suspects and controls before removing anything.
-8. After a successful session, scan and use **Profiles → Capture → Working**. Use **History** to review changes since the working snapshot. Compare any snapshot to the current scan. Restore previews and reloads its enabled checklist in ModScope when paths and activation are known. This does not downgrade mods or change launcher files. **Back up installed files** separately creates a private archive with SHA-256 deduplication. Choose a destination outside the source directories. Recover archive takes a trusted archive folder containing manifest.json, then creates a new staging folder. Review folders.json before manually reinstalling through your normal manager. Never share copyrighted content. Back up saves and launcher settings independently.
-9. **Reports** previews redacted diagnostic summaries. Review names, tokens and other identifying details before exporting to a new file. Profile exports are private and contain paths. History retains the latest 40 scans and diagnostic sessions retain the last ten imports.
+After the scan, the dashboard shows what to review. To investigate a crash, select **Investigate a problem** and follow the guided steps ([how the guided investigation works](STAGE_1A.md)). You can rerun setup from **Game Library**. The [full walkthrough](docs/Guide.md) covers every page in detail.
+
+> ModScope only reads files. Test any change in a copy of your launcher playset and saves. [Learn more](docs/Limitations.md)
 
 ## Build from source
 
