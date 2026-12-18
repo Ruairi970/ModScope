@@ -174,6 +174,26 @@ async function scan(a) {
     await w.locator(".optimise").first().waitFor();
     await snap("optimise");
     assert.deepEqual(fs.readFileSync(config), original);
+    // Patch Builder: plan, answer the one choice, build into a new folder, remove.
+    await visit(14);
+    await click("patch-enable");
+    await click("patch-plan");
+    await w.getByText(/operations planned/).waitFor();
+    await w.locator("[data-patch-choice]").first().selectOption({ index: 1 });
+    await click("patch-toggle", 0);
+    const patchOut = p.join(f.root, "patch-out");
+    fs.mkdirSync(patchOut);
+    await dialogPath(patchOut);
+    await click("patch-build");
+    await w.getByText(/Patch built and verified/).waitFor();
+    await snap("patch-builder");
+    assert.deepEqual(fs.readFileSync(config), original);
+    await click("patch-status");
+    await w.locator("span.good", { hasText: "Current" }).waitFor();
+    await click("patch-remove", 0);
+    await click("patch-remove-confirm", 0);
+    await w.getByText(/Patch removed/).waitFor();
+    assert.deepEqual(fs.readdirSync(patchOut), []);
     await visit(8);
     await w.locator("#profile").fill("Stable session");
     await click("capture");

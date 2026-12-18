@@ -18,6 +18,7 @@ const pages = [
   "Settings",
   "Investigations",
   "Optimise",
+  "Patch Builder",
 ];
 const paths = [
   "M3 3h7v8H3zM14 3h7v5h-7zM3 15h7v6H3zM14 12h7v9h-7z",
@@ -39,7 +40,13 @@ paths.push("M10 3a7 7 0 1 0 0 14a7 7 0 1 0 0 -14M15 15l6 6");
 const groups = [
   ["Dashboard", 0, [0, "Overview"], [12, "Investigation"]],
   ["Mods", 2, [2, "Installed"], [4, "Load Order"]],
-  ["Compatibility", 3, [3, "Findings"], [13, "Optimise"]],
+  [
+    "Compatibility",
+    3,
+    [3, "Findings"],
+    [13, "Optimise"],
+    [14, "Patch Builder"],
+  ],
   ["Stability Lab", 5, [5]],
   ["Diagnose", 6, [6, "Crashes"], [7, "Saves"], [10, "Reports"]],
   ["Snapshots", 9, [8, "Profiles"], [9, "History"]],
@@ -450,6 +457,7 @@ function render() {
       settings,
       Guide.view,
       Optimise.view,
+      Patch.view,
     ][page]();
 }
 
@@ -1769,6 +1777,7 @@ async function action(a, i) {
   if (busy) return;
   if (a.startsWith("guide-")) return Guide.act(a.slice(6), i);
   if (a.startsWith("optimise-")) return Optimise.act(a.slice(9), i);
+  if (a.startsWith("patch-")) return Patch.act(a.slice(6), i);
   let x = d?.profiles[i],
     l = d?.lab;
   switch (a) {
@@ -1792,7 +1801,7 @@ async function action(a, i) {
     case "safety":
       return modal(
         "Testing safely",
-        "<p>ModScope only reads files. Any change you make based on its results happens in your launcher or mod manager, so protect your setup first.</p><ul>" +
+        "<p>ModScope never changes your mods, game or launcher files. Any change you make based on its results happens in your launcher or mod manager, and the experimental Patch Builder only writes a new patch folder where you choose. Protect your setup first.</p><ul>" +
           [
             "Duplicate your launcher playset or profile and test in the copy. Leave the original intact.",
             "Use copies of your saves, with cloud sync isolated. Removing content can invalidate a save.",

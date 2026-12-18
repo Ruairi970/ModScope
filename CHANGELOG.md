@@ -1,21 +1,30 @@
 # Unreleased · toward 0.4.0
 
 Fixes
+
 - CK3 data folder: scans now use the real Documents folder reported by the desktop shell (OneDrive redirection included) and probe candidate Paradox folders. Settings shows the folder in use, where it came from and the folders checked, with a "Change data folder" button.
 - CK3 local mods whose `.mod` descriptor points outside `mod/` are now indexed automatically and bound to their `dlc_load.json` entry by descriptor filename. Paths that resolve to a drive or filesystem root are rejected. The "External mod path" warning now appears only when the target is missing.
 - Export: overwriting an existing file confirmed in the save dialog now works. The file extension is corrected automatically (and a second prompt appears if that would replace another file). Files are written to a temporary name and renamed. The success notice shows the path and a "Reveal in folder" button.
 - Errors no longer fade after six seconds. They stay until dismissed, with expandable details and a "Copy details" button.
 
 Suggested fixes
+
 - Each grouped log message now gets a specific suggested fix when the scan indexed the identifier, file or plugin it names (`core/advice.js`). It names the mods and positions involved and says which change to try first: enable the disabled mod that defines a missing trigger, Def or culture; reinstall or install a missing master; move a master above the plugin that needs it; name the mod whose `replace_path` removed a base definition; keep one of two loaded mods that define the same ID or add a merge patch; update the mod a Harmony patch failure or version message names. When the definition is loaded, the fix points at the file and line to check instead. Lines with no exact evidence keep the general category advice.
 - Each fix states its basis and a confidence level, and the Logs page shows it as "Suggested fix" above the general guidance.
 - "What went wrong?" now picks the most serious finding that matches the symptom (not the first one found) and prefers a log fix that names the mod.
 
+Patch Builder (experimental, off by default)
+
+- Compatibility → Patch Builder plans and builds a separate compatibility patch mod for CK3 (same-path script, defines and localisation files), RimWorld (Defs redefined by several mods) and XCOM 2 (one INI setting with competing values). Operations are Safe (pre-selected), Assisted (you choose) or Report only, with the reason.
+- ModScope never edits mods, game or launcher files: the patch goes into a new folder you choose, with a `modscope-patch.json` manifest of SHA-256 hashes. Builds are verified (round trip, coverage, source mods untouched, rescan with the patch last) and deleted if any check fails. Check patches marks a patch stale when an input changes; Remove patch deletes only what ModScope wrote. See [Patch Builder](docs/Patch-Builder.md).
+
 Releases and updates
+
 - Every push to `main` builds ModScope-Setup.exe, the portable ZIP and SHA256SUMS.txt on GitHub Actions and publishes them as a GitHub release (version = package.json major.minor + build number).
 - The installed app checks for a newer release at start-up and can download, verify, silently install and reopen itself. The portable copy links to the release page.
 
 Added (not yet connected to Load Order or Stability Lab)
+
 - `core/managers/`: a read-only ManagerAdapter interface with a Paradox Launcher adapter (reads a copy of `launcher-v2.sqlite` with its WAL files, discovers the schema dynamically, falls back to `dlc_load.json` with a stated reason) and an Irony adapter (reads Irony's native collection ZIP and launcher-style collection JSON; detects Irony patch mods). Formats come from reading Irony's source and are not yet compared with files from a real machine.
 - Settings, CK3: "Export environment report". Records which launcher and manager files exist, sizes, database table and column names and value shapes. It contains no mod or playset names, and home, Documents and data-folder paths are replaced with placeholders.
 
