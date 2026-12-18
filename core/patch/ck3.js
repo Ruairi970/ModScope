@@ -8,6 +8,7 @@ const fs = require("fs"),
 const { script } = require("../formats");
 const { read, lower } = require("../discovery");
 const { merge } = require("./merge");
+const { replaces } = require("./ck3rules");
 
 const TOKEN =
   /#[^\n]*|"(?:\\.|[^"\\])*"|[{}]|[!?<>]?=|[<>]|[^\s#{}"=<>!?]+|[!?]/g;
@@ -171,15 +172,11 @@ function candidate(f, s) {
       s.mods[x.i]?.enabled === true &&
       s.mods[x.i].pos,
   );
-  // A later mod with replace_path hides earlier copies and the game's own file.
-  let dir = p.posix.dirname(path),
-    cut = 0;
+  // A later mod with replace_path hides earlier copies and the game's own file
+  // in that one folder (not in the folders below it).
+  let cut = 0;
   for (let m of s.mods)
-    if (
-      m.enabled === true &&
-      m.pos &&
-      m.replace?.some((r) => dir === r || dir.startsWith(r + "/"))
-    )
+    if (m.enabled === true && m.pos && replaces(m.replace, path))
       cut = Math.max(cut, m.pos);
   rows = rows
     .filter((x) => s.mods[x.i].pos >= cut)
