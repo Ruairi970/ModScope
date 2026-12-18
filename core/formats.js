@@ -1,5 +1,6 @@
 const { XMLParser, XMLValidator } = require("fast-xml-parser"),
-  { lower, kv } = require("./discovery");
+  { lower, kv } = require("./discovery"),
+  sha256 = require("./sha256");
 function xml(t) {
   if (/<!DOCTYPE/i.test(t) || XMLValidator.validate(t) !== true)
     throw Error("Unsafe or invalid XML");
@@ -10,36 +11,53 @@ function xml(t) {
     processEntities: false,
   }).parse(t);
 }
+const OPS = new Set(["=", "!=", "?=", "<=", ">=", "<", ">"]);
+// Strip one leading and one trailing quote, as /^"|"$/g did.
+const unquote = (x) => {
+  if (x.charCodeAt(0) === 34) x = x.slice(1);
+  return x.charCodeAt(x.length - 1) === 34 ? x.slice(0, -1) : x;
+};
 function script(t) {
-  let a = [],
-    i = 0;
-  for (let m of t.matchAll(
-    /#[^\n]*|"(?:\\.|[^"\\])*"|[{}]|[!?<>]?=|[<>]|[^\s#{}"=<>!?]+|[!?]/g,
-  )) {
-    if (m[0][0] !== "#") a.push([m[0], m.index]);
-    if (a.length > 200000) throw Error("Script token limit");
+  const tokens = [],
+    starts = [],
+    re = /#[^\n]*|"(?:\\.|[^"\\])*"|[{}]|[!?<>]?=|[<>]|[^\s#{}"=<>!?]+|[!?]/g;
+  for (let m; (m = re.exec(t));) {
+    if (m[0].charCodeAt(0) === 35) continue;
+    tokens.push(m[0]);
+    starts.push(m.index);
+    if (tokens.length > 200000) throw Error("Script token limit");
   }
-  let line = 1,
+  let i = 0,
+    line = 1,
     pos = 0;
   function parse(d) {
     if (d > 100) throw Error("Nesting limit");
     let out = [];
-    while (i < a.length) {
-      let [k, start] = a[i++];
+    while (i < tokens.length) {
+      let start = starts[i],
+        k = tokens[i++];
       if (k === "}" && d) return out;
-      while (pos < start) if (t[pos++] === "\n") line++;
+      if (pos < start) {
+        for (
+          let nl;
+          (nl = t.indexOf("\n", pos)) >= 0 && nl < start;
+          pos = nl + 1
+        )
+          line++;
+        pos = start;
+      }
       let l = line,
         op = "",
         v = k;
-      if (/^[!?<>]?=$|^[<>]$/.test(a[i]?.[0])) {
-        op = a[i++][0];
-        v = a[i++]?.[0];
+      if (OPS.has(tokens[i])) {
+        op = tokens[i++];
+        v = tokens[i++];
         if (!v || v === "}") throw Error("Missing script value at " + l);
       } else k = "";
       out.push({
-        k: k.replace(/^"|"$/g, ""),
+        k: unquote(k),
         op,
-        v: v === "{" ? parse(d + 1) : v.replace(/^"|"$/g, ""),
+        v: v === "{" ? parse(d + 1) : unquote(v),
         line: l,
       });
     }
@@ -79,7 +97,7 @@ function definitions(path, t, id) {
     );
     out.push({
       key: lower(k),
-      val: require("crypto").createHash("sha256").update(val).digest("hex"),
+      val: sha256(val),
       sample: val.slice(0, 260),
       line,
       kind,

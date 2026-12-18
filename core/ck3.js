@@ -1,7 +1,7 @@
 // CK3 loose script analysis. Evidence and version boundaries are in docs/Diagnostic-rules.md.
 const fs = require("node:fs"),
   p = require("node:path"),
-  crypto = require("node:crypto");
+  sha256 = require("./sha256");
 const { read, lower } = require("./discovery");
 const AGOT = "2962333032",
   CORE = "3034473189";
@@ -77,14 +77,22 @@ const refTypes = new Map(
     remove_character_modifier: "modifier",
   }),
 );
+// Same text as JSON.stringify(value, (k, v) => (k === "line" ? undefined : v)),
+// several times faster. Values are strings or trees from formats.script(), whose
+// nodes are always { k, op, v, line } with an integer line as the last key. A raw
+// `,"line":` can only be that key, because quotes inside strings are escaped.
+const json = (v) =>
+  typeof v === "string"
+    ? JSON.stringify(v)
+    : JSON.stringify(v).replace(/,"line":\d+\}/g, "}");
 function record(key, value, line, kind = "record", extra = {}) {
-  const str = JSON.stringify(value, (k, v) => (k === "line" ? undefined : v));
+  const str = json(value);
   return {
     ck3: true,
     key: lower(key),
     kind,
     line,
-    val: crypto.createHash("sha256").update(str).digest("hex"),
+    val: sha256(str),
     sample: str.slice(0, 260),
     ...extra,
   };

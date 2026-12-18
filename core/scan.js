@@ -6,7 +6,7 @@ const { lower, j, read } = require("./discovery"),
   { adapter, inventory } = require("./adapters"),
   { definitions } = require("./formats"),
   { graph } = require("./graph");
-const hash = (x) => crypto.createHash("sha256").update(x).digest("hex");
+const hash = require("./sha256");
 function* files(d, errors, depth = 0) {
   if (depth > 80) {
     errors.push("Depth limit " + d);
@@ -26,19 +26,11 @@ function* files(d, errors, depth = 0) {
     errors.push(e.message);
   }
 }
-function fingerprint(f, buffer) {
-  let h = crypto.createHash("sha256"),
-    b = buffer || Buffer.allocUnsafe(262144),
-    fd = fs.openSync(f, "r");
-  try {
-    for (let n; (n = fs.readSync(fd, b));) h.update(b.subarray(0, n));
-    return h.digest("hex");
-  } finally {
-    fs.closeSync(fd);
-  }
-}
 const { collector } = require("./evidence"),
-  { engineFor, fileAnalysis, genericAnalysis } = require("./layers");
+  { engineFor, fileAnalysis, genericAnalysis } = require("./layers"),
+  work = require("./scanwork"),
+  { fingerprint } = work,
+  { estimator, units } = require("./estimate");
 async function scan(game, dbfile, deep = false, progress = () => {}) {
   const start = Date.now(),
     errors = [],
@@ -70,11 +62,37 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
     limited = false;
   const db = new DatabaseSync(dbfile);
   db.exec(
-    "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS hashes(path TEXT PRIMARY KEY,stamp TEXT,h TEXT); CREATE TEMP TABLE providers(path TEXT,i INTEGER,h TEXT,file TEXT); BEGIN",
+    "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS hashes(path TEXT PRIMARY KEY,stamp TEXT,h TEXT); CREATE TABLE IF NOT EXISTS timings(game TEXT PRIMARY KEY,data TEXT); CREATE TEMP TABLE providers(path TEXT,i INTEGER,h TEXT,file TEXT); BEGIN",
   );
   const get = db.prepare("select h from hashes where path=? and stamp=?"),
     save = db.prepare("insert or replace into hashes values(?,?,?)"),
     put = db.prepare("insert into providers values(?,?,?,?)");
+  // Speeds measured on the last scan of this game, used to seed estimates.
+  function priorTiming() {
+    try {
+      const row = db
+        .prepare("select data from timings where game=?")
+        .get(String(g.id));
+      const t = row && JSON.parse(row.data);
+      return t && t.rate > 0 ? t : null;
+    } catch {
+      return null;
+    }
+  }
+  function saveTiming(t) {
+    try {
+      db.prepare("insert or replace into timings values(?,?)").run(
+        String(g.id),
+        JSON.stringify(t),
+      );
+    } catch {}
+  }
+  // Without history, assume analysis takes a tenth of the file pass. Measured
+  // 3 to 15% on synthetic lists; the real figure is saved for next time.
+  function analysisGuess(prior, files, rate, units) {
+    if (prior?.analysisPerFile >= 0) return prior.analysisPerFile * files;
+    return 0.1 * rate * units;
+  }
   const broad = new Set(),
     defs = new Map(),
     refs = [],
@@ -102,13 +120,18 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
     let ids = (index[key] ??= []);
     if (!ids.includes(i)) ids.push(i);
   }
-  function inactiveVersionFolder(path, g, m) {
+  function wouldSkipVersion(path, g, m) {
     if (g.id !== "294100" || !/^\d+\.\d+\//.test(path)) return false;
     const v = String(g.version || "").match(/^\d+\.\d+/)?.[0];
-    if (!v) m.partial = true;
     return !v || path.split("/")[0] !== m.selectedFolder;
   }
-  function record(i, path, h, f, buf, archive = false) {
+  function inactiveVersionFolder(path, g, m) {
+    if (!wouldSkipVersion(path, g, m)) return false;
+    if (!String(g.version || "").match(/^\d+\.\d+/)) m.partial = true;
+    return true;
+  }
+  // pre: the read/parse result from scanwork for a text file, else null.
+  function record(i, path, h, f, pre, archive = false) {
     if (
       /^(descriptor\.mod|about\/about.xml|mod.info|submodule.xml|.*\.xcommod)$/.test(
         path,
@@ -119,18 +142,16 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
     owner(path, i, path, archive ? "archive" : "file");
     if (path.includes("/"))
       owner(p.posix.basename(path), i, path, archive ? "archive" : "file");
-    if (!buf) return;
-    if (buf.includes(0) || buf.length > max) {
+    if (!pre) return;
+    if (pre.unsupported) {
       mods[i].partial = true;
       if (errors.length < 500)
         errors.push("Unsupported encoding or size: " + f);
       return;
     }
-    let text = buf.toString("utf8").replace(/^\uFEFF/, "");
-    let scoped = engine.definitions && engine.matches?.test(path) && !archive;
-    const records = scoped
-      ? engine.definitions(path, text)
-      : definitions(path, text, archive ? "0" : g.id);
+    if (pre.parseErr) throw Error(pre.parseErr);
+    const scoped = pre.engined,
+      records = pre.records;
     for (let x of records) {
       if (++recordCount > 250000) {
         limited = true;
@@ -151,10 +172,129 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
       group.push(row);
     }
   }
+  let pool = null;
   try {
-    let shared = Buffer.allocUnsafe(262144);
     const textFile =
       /\.(ini|json|ya?ml|xml|csv|vdf|txt|gui|set|def|inc|ext|mi)$/;
+    const excluded =
+      /^(descriptor\.mod|about\/about.xml|mod.info|submodule.xml|.*\.xcommod)$/;
+    // Pass 1: list every mod's files before reading any, so progress has a
+    // real total. Listing errors keep their place relative to file errors.
+    progress({ phase: "list", name: "Listing mod files", count: 0 });
+    const lists = [],
+      jobs = [];
+    let total = 0,
+      planned = 0,
+      parallel = 0,
+      listed = Date.now();
+    for (let [i, m] of mods.entries()) {
+      if (m.missing) continue;
+      const list = [],
+        errs = [],
+        sink = { push: (e) => errs.push([list.length, e]) };
+      for (let [f, st] of files(m.path, sink)) {
+        const path = lower(m.plugin ? m.name : p.relative(m.path, f)),
+          stamp = [st.size, st.mtimeMs, st.ctimeMs, st.ino].join("|"),
+          text = textFile.test(path),
+          read = text && st.size <= max,
+          known = (!deep && get.get(f, stamp)?.h) || null,
+          e = {
+            f,
+            path,
+            stamp,
+            size: st.size,
+            mtime: st.mtimeMs,
+            text,
+            read,
+            known,
+          };
+        if (read || !known) {
+          e.job = jobs.length;
+          jobs.push({
+            f,
+            path,
+            read,
+            fp: !read,
+            parse:
+              read && !excluded.test(path) && !wouldSkipVersion(path, g, m),
+          });
+        }
+        e.units = units(e, e.job !== undefined);
+        if (e.job !== undefined) {
+          jobs[e.job].units = e.units;
+          // The part threads can share: everything except the per-file cost.
+          parallel += e.units - units({}, false);
+        }
+        planned += e.units;
+        list.push(e);
+        if (++total % 2000 === 0)
+          progress({ phase: "list", name: "Listing mod files", count: total });
+      }
+      lists[i] = { list, errs };
+    }
+    // Pass 2: read, hash and parse in chunks on worker threads, folded below
+    // strictly in file order.
+    const opts = { gid: g.id, max },
+      size = work.threads();
+    // Threads pay off only past ~150 ms of parsing and hashing; below that,
+    // starting them costs more than they save.
+    if (size && parallel > 150000) pool = work.pool(size, opts);
+    const chunks = [];
+    // About 8 ms of work per chunk: enough to hide messaging, small enough
+    // to spread evenly across threads.
+    for (let k = 0, cost = 0, from = 0; k <= jobs.length; k++) {
+      if (k === jobs.length || cost > 8000 || k - from >= 256) {
+        if (k > from) chunks.push({ from, to: k });
+        from = k;
+        cost = 0;
+      }
+      if (k < jobs.length) cost += jobs[k].units;
+    }
+    // Inline, each file is done as it is reached, so its records die young.
+    // With threads, a few chunks per thread are kept in flight ahead.
+    const ahead = pool ? pool.size * 2 : 0,
+      results = new Map();
+    let sent = 0;
+    function result(job) {
+      if (!pool) return work.work([jobs[job]], opts)[0];
+      const c = chunkOf(job);
+      while (sent < chunks.length && sent <= c + ahead) {
+        const { from, to } = chunks[sent];
+        results.set(sent, pool.run(jobs.slice(from, to)));
+        sent++;
+      }
+      for (const k of results.keys()) if (k < c) results.delete(k);
+      return results.get(c).then((rows) => rows[job - chunks[c].from]);
+    }
+    let lastChunk = 0;
+    function chunkOf(job) {
+      while (chunks[lastChunk].to <= job) lastChunk++;
+      return lastChunk;
+    }
+    const timing = { list: Date.now() - listed },
+      threads = pool ? pool.size : 0,
+      known = priorTiming(),
+      // A rate measured with a different thread count would mislead.
+      prior = known?.threads === threads ? known : null,
+      est = estimator(planned, prior?.rate, (rate) =>
+        analysisGuess(known, total, rate, planned),
+      );
+    const filesStart = Date.now();
+    let done = 0,
+      last = 0;
+    function tick(name, force) {
+      const now = Date.now();
+      if (!force && now - last < 150) return;
+      last = now;
+      progress({
+        phase: "files",
+        count,
+        total,
+        name,
+        elapsed: now - start,
+        ...est.update(done),
+      });
+    }
     for (let [i, m] of mods.entries()) {
       if (m.missing) continue;
       let digest = crypto.createHash("sha256"),
@@ -162,27 +302,38 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
         empty = [],
         bad = [],
         sample = Object.create(null);
-      for (let [f, s] of files(m.path, errors)) {
-        let path = lower(m.plugin ? m.name : p.relative(m.path, f)),
-          stamp = [s.size, s.mtimeMs, s.ctimeMs, s.ino].join("|");
+      const { list, errs } = lists[i];
+      lists[i] = null;
+      let ei = 0;
+      for (let k = 0; k < list.length; k++) {
+        while (ei < errs.length && errs[ei][0] <= k) errors.push(errs[ei++][1]);
+        const e = list[k],
+          { f, path, stamp } = e;
         m.count++;
         count++;
-        m.size += s.size;
-        m.modified = Math.max(m.modified, s.mtimeMs);
-        if (count % 100 === 1)
-          progress({ count, name: m.name, elapsed: Date.now() - start });
+        m.size += e.size;
+        m.modified = Math.max(m.modified, e.mtime);
+        tick(m.name, count === 1);
         try {
-          let text = textFile.test(path),
-            buf = text && s.size <= max ? fs.readFileSync(f) : null;
+          const r =
+            e.job === undefined
+              ? null
+              : pool
+                ? await result(e.job)
+                : result(e.job);
+          done += e.units;
+          if (r?.readErr) throw Error(r.readErr);
+          let text = e.text,
+            buf = e.read ? r : null;
           if (text && !buf) {
             m.partial = true;
             if (errors.length < 500) errors.push("Semantic size limit " + f);
           }
-          let h = !deep && get.get(f, stamp)?.h;
+          let h = e.known;
           if (h) {
             cached++;
             if (buf) {
-              let verified = hash(buf);
+              let verified = r.h;
               if (verified !== h) {
                 h = verified;
                 cached--;
@@ -190,27 +341,31 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
               }
             }
           } else {
-            h = buf ? hash(buf) : fingerprint(f, shared);
+            if (r.hashErr) throw Error(r.hashErr);
+            h = r.h;
             save.run(f, stamp, h);
           }
           digest.update(JSON.stringify([path, h]));
           if (m.count <= 150) sample[path] = h;
-          if (!s.size && text) empty.push(path);
-          if (bad.length < 20 && !s.size && /\.(dll|exe|so|dylib)$/i.test(path))
+          if (!e.size && text) empty.push(path);
+          if (bad.length < 20 && !e.size && /\.(dll|exe|so|dylib)$/i.test(path))
             bad.push({ i, file: path, reason: "Empty binary module" });
           if (inactiveVersionFolder(path, g, mods[i])) continue;
           record(i, path, h, f, buf);
           if (/\.(zip|pak)$/.test(path))
-            await require("./archive")(f, (name, b) =>
+            await require("./archive")(f, (name, b) => {
+              const entry = lower(name);
               record(
                 i,
-                lower(name),
+                entry,
                 hash(b),
                 f + "!" + name,
-                textFile.test(name.toLowerCase()) ? b : null,
+                textFile.test(name.toLowerCase())
+                  ? work.parse(g.id, max, entry, b, true, !excluded.test(entry))
+                  : null,
                 true,
-              ),
-            );
+              );
+            });
         } catch (e) {
           m.partial = true;
           if (errors.length < 500) errors.push(f + " " + e.message);
@@ -218,6 +373,7 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
             bad.push({ i, file: path, reason: e.message.slice(0, 250) });
         }
       }
+      while (ei < errs.length) errors.push(errs[ei++][1]);
       m.digest = digest.digest("hex");
       m.sample = sample;
       if (!m.count && m.status !== "Untracked") m.status = "Empty";
@@ -245,18 +401,57 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
           empty.slice(0, 20).map((file) => ({ i, file })),
         );
     }
-    progress({
-      count,
-      name: "Resolving requirements and definitions",
-      elapsed: Date.now() - start,
-    });
-    let ctx = { g, mods, a, defs, refs, issue, errors, files, progress, db };
+    pool?.close();
+    pool = null;
+    timing.files = Date.now() - filesStart;
+    // Analysis has no natural counter; its estimate comes from the previous
+    // scan on this machine, scaled by size, and counts down from there.
+    const analysisStart = Date.now(),
+      expected = analysisGuess(
+        known,
+        total,
+        timing.files / Math.max(1, done),
+        planned,
+      );
+    const step = (x) =>
+      progress({
+        phase: "analysis",
+        count,
+        total,
+        elapsed: Date.now() - start,
+        percent: 100,
+        ...x,
+        eta: Math.max(0, expected - (Date.now() - analysisStart)),
+      });
+    step({ name: "Resolving requirements and definitions" });
+    let ctx = {
+      g,
+      mods,
+      a,
+      defs,
+      refs,
+      issue,
+      errors,
+      files,
+      progress: step,
+      db,
+    };
     engine.dependencies?.(ctx);
     let order = graph(g, mods, issue);
     db.exec("COMMIT; CREATE INDEX paths ON providers(path)");
+    step({ name: "Comparing files between mods" });
     fileAnalysis({ ...ctx, order });
+    step({ name: "Comparing definitions" });
     genericAnalysis(ctx);
+    step({ name: "Checking game rules" });
     engine.analyze?.(ctx);
+    timing.analysis = Date.now() - analysisStart;
+    saveTiming({
+      rate: timing.files / Math.max(1, done),
+      analysisPerFile: timing.analysis / Math.max(1, total),
+      files: total,
+      threads,
+    });
     if (limited)
       errors.unshift(
         "Index limits reached. Some ownership and semantic checks are incomplete.",
@@ -285,6 +480,7 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
       cached,
       configs,
       elapsed: Date.now() - start,
+      timing,
       time: Date.now(),
       coverage: a.coverage,
       capabilities: {
@@ -308,6 +504,7 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
       userDir: a.userDir,
     };
   } finally {
+    pool?.close();
     db.close();
   }
 }

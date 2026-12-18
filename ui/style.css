@@ -442,6 +442,14 @@ nav button {
 nav {
   overflow: auto;
 }
+footer progress {
+  display: block;
+  width: 100%;
+  min-width: 320px;
+  height: 6px;
+  margin-top: 10px;
+  accent-color: var(--accent);
+}
 footer.sticky {
   border-color: #ff8187;
 }

@@ -3,11 +3,12 @@
   "version": "0.3.0",
   "main": "desktop.js",
   "scripts": {
-    "test": "node tests/core.test.js && node tests/xcom.test.js && node tests/reliability.test.js && node tests/investigation.test.js && node tests/phase1.test.js && node tests/managers.test.js && node tests/desktop.test.js && node tests/updater.test.js && node tests/advice.test.js && node tests/stage.js && node tests/optimise.test.js && node tests/patch.test.js",
+    "test": "node tests/core.test.js && node tests/xcom.test.js && node tests/reliability.test.js && node tests/investigation.test.js && node tests/phase1.test.js && node tests/managers.test.js && node tests/desktop.test.js && node tests/updater.test.js && node tests/advice.test.js && node tests/speed.test.js && node tests/stage.js && node tests/optimise.test.js && node tests/patch.test.js",
     "start": "electron .",
     "build": "node package.js",
     "test:ui": "node tests/ui.js",
     "bench": "node tests/bench.js",
+    "bench:ck3": "node tests/bench-ck3.js",
     "accuracy": "node tests/accuracy/run.js",
     "performance": "node tests/performance.js",
     "test:public": "node tests/public.js --fetch",
