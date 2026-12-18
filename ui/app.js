@@ -380,7 +380,9 @@ function render() {
             btn("Add game", "manual", "", "primary"),
             btn("Run setup again", "setup-again"),
           ) +
-          join(state.errors || []),
+          (state.errors?.length
+            ? '<p class="bad">' + join(state.errors) + "</p>"
+            : ""),
       ) +
       state.games
         .map((x, i) =>
@@ -396,7 +398,9 @@ function render() {
               " · Build " +
               esc(x.build) +
               (x.missing ? " · Installation missing" : "") +
-              (x.extra?.length ? pre(x.extra) : ""),
+              (x.extra?.length
+                ? "<p>Extra mod folders: " + join(x.extra) + "</p>"
+                : ""),
           ),
         )
         .join("");
@@ -538,8 +542,7 @@ function dashboard() {
     title +
     "<p>Build " +
     esc(s.build) +
-    " · Version " +
-    esc(s.version) +
+    (s.version ? " · Version " + esc(s.version) : "") +
     " · Profile " +
     profile +
     " · Scanned " +
@@ -676,7 +679,7 @@ function manager() {
       i,
       m,
       c: [
-        m.enabled == null ? "?" : m.enabled ? "On" : "Off",
+        m.enabled == null ? "Unknown" : m.enabled ? "On" : "Off",
         m.pos,
         m.name,
         m.version,
@@ -721,7 +724,7 @@ function manager() {
     row(
       input("search", "Search name, ID, path", q),
       select("filter", filters, filter),
-      btn("Inspect selected (" + selected.size + ")", "multi"),
+      `<button data-a="multi" ${selected.size ? "" : "disabled"}>Inspect selected (${selected.size})</button>`,
     ) +
     pager(rows.length) +
     table(
@@ -736,7 +739,14 @@ function manager() {
           "Overlaps",
           "Updated / modified",
           "Source",
-        ].map((x, i) => btn(x, "sort", i, "compact")),
+        ].map((x, i) =>
+          btn(
+            x + (i === sort ? (reverse ? " ↓" : " ↑") : ""),
+            "sort",
+            i,
+            "compact",
+          ),
+        ),
       ],
       rows
         .slice(offset, offset + 80)
@@ -1143,18 +1153,26 @@ function crash() {
   );
 }
 function saves() {
+  const readable = ["294100", "1158310"].includes(g.id);
   return panel(
     "Save compatibility",
     "<p>Removing persistent items, map changes, classes or scripts can damage a campaign. Use a separate copy and check Steam Cloud before testing. ModScope never writes saves.</p>" +
-      (["294100", "1158310"].includes(g.id)
-        ? btn(
-            g.id === "294100"
-              ? "Inspect XML save"
-              : "Inspect plaintext CK3 save",
-            "save",
-          )
-        : "Metadata reading unavailable for this adapter. Compare the associated profile instead.") +
-      row(btn("Compare profiles", "nav", 8)),
+      (readable
+        ? ""
+        : "<p>Save reading isn't available for this game yet. Compare the profile you played with instead.</p>") +
+      row(
+        readable
+          ? btn(
+              g.id === "294100"
+                ? "Inspect XML save"
+                : "Inspect plaintext CK3 save",
+              "save",
+              "",
+              "primary",
+            )
+          : "",
+        btn("Compare profiles", "nav", 8),
+      ),
   );
 }
 function profiles() {
@@ -1226,7 +1244,7 @@ function historyView() {
         )
         .join(""),
     ) +
-    panel("Archived investigations", pre(d.trials || []))
+    (d.trials?.length ? panel("Archived investigations", pre(d.trials)) : "")
   );
 }
 const formats = ["Plain text", "JSON", "Markdown", "HTML", "Forum summary"];
@@ -1289,27 +1307,90 @@ function report() {
       )
       .replace(/[\w.+-]+@[\w.-]+/g, "[email]");
   let str =
-    fmt === 4
-      ? [
-          g.name + " · build " + (s.build || "?"),
-          s.mods.length + " installed entries",
-          ...r.findings.slice(0, 5).map((x) => x.join(" · ")),
-          ...(r.associations
-            ?.slice(0, 3)
-            .map((x) => "Log association: " + x.name) || []),
-          r.limitations,
-        ].join("\n")
-      : JSON.stringify(r, (_, v) => (typeof v === "string" ? clean(v) : v), 2);
+    fmt === 0 || fmt === 2
+      ? clean(readable(r, fmt === 2))
+      : fmt === 4
+        ? [
+            g.name + " · build " + (s.build || "?"),
+            s.mods.length + " installed entries",
+            ...r.findings.slice(0, 5).map((x) => x.join(" · ")),
+            ...(r.associations
+              ?.slice(0, 3)
+              .map((x) => "Log association: " + x.name) || []),
+            r.limitations,
+          ].join("\n")
+        : JSON.stringify(
+            r,
+            (_, v) => (typeof v === "string" ? clean(v) : v),
+            2,
+          );
   if (fmt === 4) str = clean(str);
   return fmt === 3
     ? '<!doctype html><meta charset="utf-8"><title>ModScope</title>' + pre(str)
-    : fmt === 2
-      ? "# ModScope\n\n" +
-        str
-          .split("\n")
-          .map((x) => "    " + x)
-          .join("\n")
-      : str;
+    : str;
+}
+// Plain text and Markdown reports read as a summary rather than a data dump.
+function readable(r, md) {
+  const h = (t) => (md ? "## " + t : t + "\n" + "-".repeat(t.length)),
+    li = (t) => (md ? "- " : "  • ") + t,
+    active = r.mods.filter((m) => m.enabled),
+    out = [
+      md ? "# ModScope report: " + r.game : "ModScope report: " + r.game,
+      "",
+      "Build " +
+        (r.build || "unknown") +
+        (r.version ? " · version " + r.version : "") +
+        (r.profile ? " · profile " + r.profile : ""),
+      r.mods.length + " installed mods, " + active.length + " enabled",
+      "Coverage: " + (r.coverage || "unknown"),
+      "",
+      h("Open findings (" + r.findings.length + ")"),
+      ...(r.findings.length
+        ? r.findings.map(([, severity, , title, mods, action]) =>
+            li(
+              medium(severity) +
+                " · " +
+                title +
+                (mods?.length ? " · " + mods.join(", ") : "") +
+                (action ? ". " + action : ""),
+            ),
+          )
+        : [li("None")]),
+    ];
+  if (r.associations?.length)
+    out.push(
+      "",
+      h("Log associations"),
+      ...r.associations
+        .slice(0, 10)
+        .map((x) => li(x.name + " · " + x.strength)),
+    );
+  if (r.tests?.length)
+    out.push(
+      "",
+      h("Trials"),
+      ...r.tests.map(([result, mods]) => li(result + " · " + mods.join(", "))),
+    );
+  if (r.changed?.length)
+    out.push(
+      "",
+      h("Changes since working profile"),
+      ...r.changed.slice(0, 40).map(li),
+    );
+  if (active.length)
+    out.push(
+      "",
+      h("Enabled mods in order"),
+      ...active
+        .sort((a, b) => (a.pos ?? 1e9) - (b.pos ?? 1e9))
+        .map((m) =>
+          li(
+            (m.pos ?? "?") + ". " + m.name + (m.version ? " " + m.version : ""),
+          ),
+        ),
+    );
+  out.push("", "Note: " + r.limitations);
+  return out.join("\n");
 }
 function reports() {
   return panel(
@@ -1350,43 +1431,52 @@ function userFolder(u) {
       : "")
   );
 }
+// Games whose data folder and activation file can be chosen by hand.
+const customPaths = [
+  "1158310",
+  "268500",
+  "294100",
+  "108600",
+  "400750",
+  "261550",
+  "489830",
+  "377160",
+];
+const field = (id, label, v = "", hint = label) =>
+  `<label class="field"><small>${esc(label)}</small><input id="${id}" placeholder="${esc(hint)}" aria-label="${esc(label)}" value="${esc(v)}"></label>`;
+// Custom paths as a readable list instead of a raw JSON dump.
+function overrides() {
+  const items = [
+    ["Data folder override", g.user],
+    ["Activation file", g.config],
+    ["Extra mod folders", g.extra],
+    ["Extra log folders", g.logs],
+  ].map(([k, v]) => {
+    const list = [v].flat().filter(Boolean);
+    return (
+      "<li><b>" +
+      k +
+      ":</b> " +
+      (list.length
+        ? list.map(esc).join(", ")
+        : '<span class="muted">none</span>') +
+      "</li>"
+    );
+  });
+  return '<ul class="overrides">' + items.join("") + "</ul>";
+}
 function settings() {
   return (
     panel(
       "Game paths and scan limits",
-      esc(g.dir) +
+      "<p><b>Game folder:</b> " +
+        esc(g.dir) +
+        "</p>" +
         userFolder(s?.userDir) +
-        pre({
-          user: g.user,
-          loadList: g.config,
-          modRoots: g.extra,
-          diagnostics: g.logs,
-        }) +
+        overrides() +
         row(
-          [
-            "1158310",
-            "268500",
-            "294100",
-            "108600",
-            "400750",
-            "261550",
-            "489830",
-            "377160",
-          ].includes(g.id)
-            ? btn("Change data folder", "user")
-            : "",
-          [
-            "1158310",
-            "268500",
-            "294100",
-            "489830",
-            "377160",
-            "400750",
-            "261550",
-            "108600",
-          ].includes(g.id)
-            ? btn("Activation file", "config")
-            : "",
+          customPaths.includes(g.id) ? btn("Change data folder", "user") : "",
+          customPaths.includes(g.id) ? btn("Activation file", "config") : "",
           btn("Add log folder", "logs"),
           g.id === "1158310"
             ? btn("Export environment report", "envreport")
@@ -1397,8 +1487,8 @@ function settings() {
           ? "<small>Environment report: lists which launcher files exist and how they are structured, so ModScope can be matched to your setup. It contains no mod or playset names, and home and Documents paths are replaced with placeholders. Review it before sharing.</small>"
           : "") +
         row(
-          input("version", "Game version", g.version),
-          input("limit", "Text limit KiB", g.limit || 1024),
+          field("version", "Game version", g.version, "e.g. 1.12.4"),
+          field("limit", "Text limit per file (KiB)", g.limit || 1024),
           btn("Save & scan", "apply"),
         ) +
         esc(
@@ -2222,8 +2312,9 @@ document.onchange = (e) => {
     let i = +t.dataset.check;
     if (t.checked) selected.add(i);
     else selected.delete(i);
-    document.querySelector("[data-a=multi]").textContent =
-      "Inspect selected (" + selected.size + ")";
+    const multi = document.querySelector("[data-a=multi]");
+    multi.textContent = "Inspect selected (" + selected.size + ")";
+    multi.disabled = !selected.size;
     return;
   }
   if (t.id === "game") {

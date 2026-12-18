@@ -268,6 +268,11 @@ function returned(s, history) {
     .filter((f) => !previous.has(f.key) && older.has(f.key))
     .map((f) => f.title);
 }
+// Human wording for values in change lists ("off → on" rather than "? → true").
+function shown(key, v) {
+  if (key === "enabled") return v == null ? "unknown" : v ? "on" : "off";
+  return v == null ? "none" : v;
+}
 function changes(a, b) {
   if (!a || !b) return [];
   let out = [],
@@ -314,7 +319,7 @@ function changes(a, b) {
           .slice(0, 4);
         if (changed.length) detail = " · sampled paths " + changed.join(", ");
       } else if (["pos", "version", "enabled"].includes(key))
-        detail = " · " + (old[key] ?? "?") + " → " + (x[key] ?? "?");
+        detail = " · " + shown(key, old[key]) + " → " + shown(key, x[key]);
       out.push("Changed " + description + " • " + x.name + detail);
     }
   }

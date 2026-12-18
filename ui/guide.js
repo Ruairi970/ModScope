@@ -676,9 +676,13 @@ const Guide = (() => {
           t.strategy === "Repeat"
             ? "Up to five observations per repeated set"
             : p.candidates.length > 1
-              ? "About " +
-                Math.ceil(Math.log2(p.candidates.length)) +
-                " successful halvings for a single culprit. Controls and interactions require additional trials."
+              ? ((n) =>
+                  "About " +
+                  n +
+                  (n === 1 ? " trial" : " trials") +
+                  " to narrow down a single culprit. Controls and interactions require additional trials.")(
+                  Math.ceil(Math.log2(p.candidates.length)),
+                )
               : "Compare this set with its control.",
         ) +
         "</small>" +
@@ -724,7 +728,12 @@ const Guide = (() => {
           "<b>" + esc(t.verification) + "</b>",
         ) +
         (t.check
-          ? pre([
+          ? ((items) =>
+              items.length
+                ? '<ul class="checks">' +
+                  items.map((x) => "<li>" + esc(x) + "</li>").join("") +
+                  "</ul>"
+                : "")([
               ...t.check.changes,
               ...t.check.wrong,
               ...(t.check.configs

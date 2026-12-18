@@ -27,7 +27,7 @@ aside {
 nav {
   flex: 1;
 }
-strong,
+aside > strong,
 button,
 header,
 .row {
@@ -35,7 +35,7 @@ header,
   align-items: center;
   gap: 9px;
 }
-strong {
+aside > strong {
   font-size: 21px;
   letter-spacing: -0.6px;
   padding: 0 9px 22px;
@@ -406,6 +406,7 @@ nav button {
   }
 }
 #steps {
+  font: inherit;
   display: block;
   width: 100%;
   min-height: 95px;
@@ -524,4 +525,28 @@ button.link {
   padding: 0;
   color: var(--accent);
   text-decoration: underline;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button:disabled:hover {
+  background: #222b34;
+}
+.field {
+  margin: 0;
+}
+.field small {
+  display: block;
+  margin-bottom: 3px;
+}
+.row:has(> .field) {
+  align-items: flex-end;
+}
+ul.overrides,
+ul.checks {
+  background: #10161c;
+  border-radius: 6px;
+  padding: 10px 12px 10px 30px;
+  margin: 0 0 14px;
 }
