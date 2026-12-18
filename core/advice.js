@@ -311,7 +311,21 @@ function advise(group, s) {
       );
   }
   if (!out && version.test(msg)) {
-    let x = reporter(group);
+    let x = reporter(group),
+      d = group.matches.find((y) => y.role === "launcher descriptor");
+    // CK3 reads every descriptor in mod/ at start-up, enabled or not.
+    if (!x && d && !loaded.has(d.activation))
+      out = result(
+        "ignore",
+        "This is the descriptor of " +
+          label(s, d.i) +
+          ", which is " +
+          d.activation.toLowerCase() +
+          ". The game checks every descriptor at start-up, so the message is harmless while it stays off. Update or unsubscribe from it to silence it.",
+        [d.i],
+        "The message names this mod's launcher descriptor.",
+        "Strong",
+      );
     if (x)
       out = result(
         "update",

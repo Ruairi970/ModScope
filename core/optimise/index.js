@@ -17,10 +17,20 @@ async function optimise(s, session, options = {}, progress = () => {}) {
     inv = new Map(),
     notes = [],
     budget = { files: 1000000 };
-  let count = 0;
+  let count = 0,
+    done = 0;
+  const total = mods.filter((m) => files.active(m)).length;
   for (const [i, m] of mods.entries()) {
     if (!files.active(m)) continue;
-    progress({ name: m.name, count, elapsed: Date.now() - start });
+    // Name the mod and how far through the list we are: one large mod can take
+    // most of the minute, so the file count alone looks stuck.
+    progress({
+      name: "Reading mod " + ++done + " of " + total + " · " + m.name,
+      count,
+      done,
+      total,
+      elapsed: Date.now() - start,
+    });
     const x = inventory(m.path, budget);
     count += x.files.length;
     inv.set(i, x);
@@ -51,7 +61,7 @@ async function optimise(s, session, options = {}, progress = () => {}) {
         .map((x) => x.file),
     );
   const times = logs.loadTimes(logFiles);
-  const load = logs.loadCard(times, options.history);
+  const load = logs.loadCard(times, options.history, gameId);
   parts.push(load, loadOrder(s));
   const cards = parts
     .flatMap((x) => x.cards)

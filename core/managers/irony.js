@@ -180,6 +180,37 @@ async function readCollectionFile(file) {
     );
   }
 }
+// Irony's own store: %APPDATA%\Mario\IronyModManager\Database_<version>.json, a list of
+// { Type, Name, Value } records. "ModCollection" holds every collection, in load order,
+// with IsSelected on the active one. Read only; the newest Database_*.json wins.
+const IRONY_GAME = { 1158310: "CrusaderKings3" };
+function storeFile(ctx = {}) {
+  let dir =
+    ctx.ironyData ||
+    (process.env.APPDATA &&
+      p.join(process.env.APPDATA, "Mario", "IronyModManager"));
+  if (!dir || !fs.existsSync(dir))
+    throw Error("Irony's data folder was not found.");
+  let files = fs
+    .readdirSync(dir)
+    .filter((f) => /^Database_[\d.]+\.json$/i.test(f))
+    .map((f) => p.join(dir, f))
+    .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+  if (!files.length) throw Error("Irony's database file was not found.");
+  return files[0];
+}
+function readStore(ctx = {}) {
+  let file = storeFile(ctx),
+    data = readJson(file, 67108864),
+    records = Array.isArray(data) ? data : Object.values(data || {}),
+    rec = records.find((r) => r && get(r, "Name") === "ModCollection"),
+    game = IRONY_GAME[ctx.gameId || "1158310"];
+  if (!rec) throw Error("Irony's database has no collections.");
+  let collections = list(get(rec, "Value"))
+    .filter((c) => !game || !get(c, "Game") || get(c, "Game") === game)
+    .map((c) => ({ ...fromCollection(c), selected: !!get(c, "IsSelected") }));
+  return { file, collections };
+}
 const isPatchName = (n) => typeof n === "string" && n.startsWith(PATCH_PREFIX);
 module.exports = {
   id: "irony",
@@ -197,17 +228,47 @@ module.exports = {
     } catch {}
     return { present: evidence.length > 0, evidence };
   },
-  listPlaysets: () => ({
-    ...unsupported(
-      "Irony keeps collections in its own store. Import an exported collection file instead.",
-    ),
-    source: "irony",
-    playsets: [],
-  }),
-  activePlayset: () =>
-    unsupported(
-      "Irony's active collection cannot be read. Import an exported collection file instead.",
-    ),
+  listPlaysets(ctx) {
+    try {
+      let { file, collections } = readStore(ctx);
+      return {
+        ok: true,
+        source: p.basename(file),
+        playsets: collections.map((c, i) => ({
+          id: String(i),
+          name: c.name,
+          active: !!c.selected,
+          modCount: c.mods.length,
+          enabledCount: c.mods.length,
+        })),
+      };
+    } catch (e) {
+      return {
+        ...unsupported(
+          e.message + " Import an exported collection file instead.",
+        ),
+        source: "irony",
+        playsets: [],
+      };
+    }
+  },
+  activePlayset(ctx) {
+    try {
+      let { file, collections } = readStore(ctx),
+        active = collections.find((c) => c.selected);
+      if (!active) throw Error("No Irony collection is selected.");
+      return {
+        ok: true,
+        source: p.basename(file),
+        ...(active.warnings.length && { note: active.warnings.join(" ") }),
+        playset: { id: null, name: active.name, mods: active.mods },
+      };
+    } catch (e) {
+      return unsupported(
+        e.message + " Import an exported collection file instead.",
+      );
+    }
+  },
   readCollectionFile,
   exportFor: () =>
     unsupported("Export for Irony is planned and not built yet."),

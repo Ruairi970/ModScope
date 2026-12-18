@@ -1,5 +1,7 @@
 // The planner consumes observations only. A proposed list never advances the verified state.
 const Trials = (() => {
+  const ACTIVATION =
+    /activation|active list|load list|no indexed provider/i;
   const key = (a) => a.join(","),
     same = (a, b) => key(a) === key(b),
     active = (s) =>
@@ -12,7 +14,7 @@ const Trials = (() => {
     if (
       !all.length ||
       s.mods.some((m) => !m.missing && m.enabled == null) ||
-      s.errors?.some((e) => /activation|active list|load list/i.test(e))
+      s.errors?.some((e) => ACTIVATION.test(e))
     )
       throw Error("Verify the full active list in Load Order first.");
     if (
@@ -152,9 +154,11 @@ const Trials = (() => {
     for (let i of fresh.order.invalid)
       if (fresh.mods[i].enabled)
         wrong.push("Broken requirement • " + fresh.mods[i].name);
+    // Only problems reading the active list make the observed set unknown. Size
+    // limits and parse notes on large mod lists do not.
     const unknown =
       fresh.mods.some((m) => !m.missing && m.enabled == null) ||
-      !!fresh.errors?.length ||
+      !!fresh.errors?.some((e) => ACTIVATION.test(e)) ||
       !fresh.configs?.length;
     return {
       changes,

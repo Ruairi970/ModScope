@@ -25,7 +25,8 @@ function needed(entries, winner) {
   if (keep.length !== winner.size) return true;
   return keep.some((e) => winner.get(e.key)?.norm !== e.value.norm);
 }
-const COMPAT = /\b(compat|compatibility|patch|fix)\b/i;
+// Matches "compat", "compatch", "compatibility", "patch" and "fix" as words or parts.
+const COMPAT = /compat|patch|\bfix(es)?\b/i;
 function ck3Op(f, s) {
   let c = ck3.candidate(f, s);
   if (c.tier) return c;
@@ -39,9 +40,12 @@ function ck3Op(f, s) {
       tier: "Report only",
       reason: "Copies disagree on file type or language.",
     };
+  // CK3 reads only the last copy of a same-path file, so a definition an earlier
+  // copy has and a later copy lacks was dropped on purpose (often by a compatch).
   let entries = merge(
     base?.map || null,
     loaded.map((x) => ({ mod: s.mods[x.r.i].id, map: x.map })),
+    { wholeFile: true },
   );
   if (!needed(entries, loaded.at(-1).map))
     return {
@@ -205,6 +209,9 @@ function planFull(s, g) {
           : f.category === "Definitions" &&
             /^Competing assignments • /.test(f.title);
     if (!match) continue;
+    // Version-control and editor folders shipped inside a mod (.git, .vscode) are
+    // never read by the game, so they are not conflicts.
+    if (game === "ck3" && /(^|\/)\.[^/]+(\/|$)/.test(f.file || "")) continue;
     let target = f.file + "|" + f.title;
     if (seen.has(target)) continue;
     seen.add(target);
