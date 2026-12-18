@@ -34,6 +34,15 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
         workerData.options,
         progress,
       );
+    // Patch Builder (core/patch). `path` carries the request object.
+    case "patch-plan":
+      return require("./core/patch").plan(s, g);
+    case "patch-build":
+      return require("./core/patch/job").build(s, g, path, db, progress);
+    case "patch-status":
+      return require("./core/patch").status(s, path);
+    case "patch-remove":
+      return require("./core/patch").remove(path);
   }
 }
 run(workerData)
