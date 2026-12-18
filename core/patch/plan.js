@@ -130,8 +130,8 @@ function rimOp(f, s, index) {
       : "No official definition, so only identical or one-sided fields combine.",
   };
 }
-function xcomOp(f, s) {
-  let c = xcom.candidate(f, s);
+function xcomOp(f, s, g) {
+  let c = xcom.candidate(f, s, g);
   if (c.tier) return c;
   let groups = new Map();
   for (let r of c.rows) {
@@ -139,7 +139,28 @@ function xcomOp(f, s) {
       groups.set(r.raw, { value: { norm: r.raw, text: r.raw }, mods: [] });
     groups.get(r.raw).mods.push(s.mods[r.i].id);
   }
-  let k = c.rows.at(-1);
+  let k = c.rows.at(-1),
+    w = c.prediction,
+    name = (i) => s.mods[i].name || s.mods[i].id;
+  if (w) groups.get(w.raw).current = true;
+  let warnings = w
+    ? [
+        name(w.winner) +
+          " loads last of these, so the game uses " +
+          w.raw +
+          " now (predicted from " +
+          w.basis +
+          ").",
+        w.roots.length
+          ? "Put the patch folder in " +
+            w.roots[0] +
+            " so it loads after every enabled mod."
+          : "No mod folder lets the patch load after every enabled mod, so it may be overridden.",
+        "The game does not guarantee folder order. After building, start the game once and use Check outcome.",
+      ]
+    : [
+        "XCOM 2 merges mod settings in an order ModScope could not work out here, so the patch may not win. After building, start the game once and use Check outcome.",
+      ];
   return {
     kind: "xcom.ini",
     target: c.path + "/" + c.section + "/" + c.key,
@@ -157,9 +178,10 @@ function xcomOp(f, s) {
         options: [...groups.values()],
       },
     ],
-    warnings: [
-      "XCOM 2 merges mod settings in an order ModScope cannot read, so the patch may not win. After building, start the game once and use Check outcome.",
-    ],
+    warnings,
+    ...(w && {
+      order: { winner: s.mods[w.winner].id, basis: w.basis, roots: w.roots },
+    }),
     tier: "Assisted",
     reason: "Mods assign different values to one setting.",
   };
@@ -193,7 +215,7 @@ function planFull(s, g) {
           ? ck3Op(f, s)
           : game === "rimworld"
             ? rimOp(f, s, index)
-            : xcomOp(f, s);
+            : xcomOp(f, s, g);
     } catch (e) {
       op = {
         tier: "Report only",
@@ -244,6 +266,7 @@ function trim(plan) {
         options: e.options.map((o) => ({
           mods: o.mods,
           text: cut(o.value?.text),
+          ...(o.current && { current: true }),
         })),
       })),
     })),

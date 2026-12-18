@@ -470,6 +470,53 @@ test("XCOM 2 setting conflicts are Assisted and checked after launch", async () 
   patch.remove(r.dir);
 });
 
+test("XCOM 2 plans predict the current value and patch placement from mod folders", async () => {
+  let root = fs.mkdtempSync(j(os.tmpdir(), "ms-x2o-")),
+    dir = j(root, "XCOM 2"),
+    user = j(root, "user"),
+    mods = j(dir, "XCom2-WarOfTheChosen/XComGame/Mods");
+  // ModB is listed first in ActiveMods but its folder sorts last, so it wins.
+  for (let [name, v] of [
+    ["ModB", "8"],
+    ["ModA", "5"],
+  ]) {
+    put(
+      j(mods, name, name + ".XComMod"),
+      "[mod]\npublishedFileId=0\nTitle=" + name + "\nRequiresXPack=true\n",
+    );
+    put(
+      j(mods, name, "Config/XComGameData.ini"),
+      "[XComGame.X2StrategyGameRulesetDataStructures]\nStartingSupplies=" +
+        v +
+        "\n",
+    );
+  }
+  put(
+    j(user, "XComGame/Config/XComModOptions.ini"),
+    "[Engine.XComModOptions]\nActiveMods=ModB\nActiveMods=ModA\n",
+  );
+  put(
+    j(user, "XComGame/Config/XComEngine.ini"),
+    "[Engine.DownloadableContentEnumerator]\nModRootDirs=..\\..\\XComGame\\Mods\\\n",
+  );
+  let g = { id: "268500", name: "XCOM 2", dir, user, wotc: true };
+  let s = await scan(g, j(root, "index.db"));
+  let op = patch.plan(s, g).ops[0];
+  assert.equal(op.tier, "Assisted");
+  assert.equal(op.order.winner, "ModB");
+  assert.deepEqual(
+    op.inputs.map((x) => x.name),
+    ["ModA", "ModB"],
+  );
+  let cur = op.choices[0].options.find((o) => o.current);
+  assert.deepEqual(cur.mods, ["ModB"]);
+  assert.match(
+    op.warnings[0],
+    /ModB loads last of these, so the game uses 8 now/,
+  );
+  assert.match(op.warnings[1], /Put the patch folder in/);
+});
+
 test("unsupported games plan nothing", () => {
   assert.deepEqual(
     patch.plan({ gameId: "489830", mods: [], findings: [] }, {}).supported,

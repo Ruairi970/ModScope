@@ -16,7 +16,7 @@ const TITLE = "ModScope Compatibility Patch";
 const FOLDER = {
   ck3: "modscope_compatibility_patch",
   rimworld: "ModScope Compatibility Patch",
-  xcom: "ModScopeCompatibilityPatch",
+  xcom: xcom.FOLDER,
 };
 
 // Check the reviewed plan still matches the files on disk, then apply choices.

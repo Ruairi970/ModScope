@@ -9,9 +9,13 @@
 //   readCollectionFile(file)   -> { ok, format, name, game, mods: Entry[], warnings: string[], reason? }
 //   exportFor(ctx, ordered)    -> { ok, reason? }   (export-only, planned)
 //
-// ctx = { gameId, userDir, ironyPath? }. Entry is defined in ./common.js.
+// ctx = { gameId, userDir, ironyPath?, amlPath? }. amlPath is the XCOM 2 Launcher folder. Entry is defined in ./common.js.
 // A manager that cannot do something returns { ok: false, reason } instead of throwing.
-const managers = [require("./paradoxLauncher"), require("./irony")];
+const managers = [
+  require("./paradoxLauncher"),
+  require("./irony"),
+  require("./xcom2Launcher"),
+];
 const forGame = (gameId) =>
   managers.filter((m) => m.games.includes(String(gameId)));
 async function detectAll(ctx) {
