@@ -22,6 +22,7 @@ for (const f of [
   "desktop.js",
   "worker.js",
   "preload.js",
+  "updater.js",
 ])
   fs.cpSync(f, j(app, f), { recursive: true });
 t.dependencies(app);
@@ -48,7 +49,12 @@ fs.writeFileSync(
     )
     .join("\n"),
 );
-t.nsis("installer.nsi", { SRC: dest, REMOVE: remove, OUT: pkgs });
+t.nsis("installer.nsi", {
+  SRC: dest,
+  REMOVE: remove,
+  OUT: pkgs,
+  VERSION: require("./package.json").version,
+});
 t.sums();
 console.log(
   "ModScope " + require("./package.json").version + " built in " + out,

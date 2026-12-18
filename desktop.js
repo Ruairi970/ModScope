@@ -5,6 +5,7 @@ const {
     dialog,
     shell,
     session,
+    net,
   } = require("electron"),
   fs = require("fs"),
   p = require("path"),
@@ -37,6 +38,7 @@ else
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (e) => e.preventDefault());
     win.loadFile("ui/index.html");
+    require("./updater").start({ app, dialog, shell, net }, () => win);
     app.on("second-instance", () => {
       win.restore();
       win.focus();

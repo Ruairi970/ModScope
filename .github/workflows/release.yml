@@ -1,0 +1,67 @@
+# Builds the Windows app on every push to main and publishes it as a GitHub
+# release. The installed app checks for the newest release at start-up (see
+# updater.js), so each merge to main reaches users as an update.
+#
+# Release version = major.minor from package.json + this workflow's run number,
+# e.g. 0.3.42. Bump major or minor in package.json for a bigger release.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - "tests/**"
+      - "collector/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q nsis zip unzip
+
+      - run: npm ci
+
+      - run: npm test
+
+      - name: Set release version
+        id: version
+        run: |
+          v=$(node -p 'const [a,b]=require("./package.json").version.split(".");a+"."+b+"."+process.env.GITHUB_RUN_NUMBER')
+          npm pkg set version="$v"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Build ModScope-Setup.exe and portable ZIP
+        run: npm run build
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$V" \
+            --target "$GITHUB_SHA" \
+            --title "ModScope $V" \
+            --notes "Built from $(git log -1 --format='%h %s')." \
+            Release/Packages/ModScope-Setup.exe \
+            Release/Packages/ModScope-win-x64.zip \
+            Release/Packages/SHA256SUMS.txt

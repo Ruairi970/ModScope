@@ -6,6 +6,10 @@ Fixes
 - Export: overwriting an existing file confirmed in the save dialog now works. The file extension is corrected automatically (and a second prompt appears if that would replace another file). Files are written to a temporary name and renamed. The success notice shows the path and a "Reveal in folder" button.
 - Errors no longer fade after six seconds. They stay until dismissed, with expandable details and a "Copy details" button.
 
+Releases and updates
+- Every push to `main` builds ModScope-Setup.exe, the portable ZIP and SHA256SUMS.txt on GitHub Actions and publishes them as a GitHub release (version = package.json major.minor + build number).
+- The installed app checks for a newer release at start-up and can download, verify, silently install and reopen itself. The portable copy links to the release page.
+
 Added (not yet connected to Load Order or Stability Lab)
 - `core/managers/`: a read-only ManagerAdapter interface with a Paradox Launcher adapter (reads a copy of `launcher-v2.sqlite` with its WAL files, discovers the schema dynamically, falls back to `dlc_load.json` with a stated reason) and an Irony adapter (reads Irony's native collection ZIP and launcher-style collection JSON; detects Irony patch mods). Formats come from reading Irony's source and are not yet compared with files from a real machine.
 - Settings, CK3: "Export environment report". Records which launcher and manager files exist, sizes, database table and column names and value shapes. It contains no mod or playset names, and home, Documents and data-folder paths are replaced with placeholders.

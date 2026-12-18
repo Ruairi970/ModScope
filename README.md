@@ -4,9 +4,9 @@ An offline desktop scanner and guided crash investigation tool for modded games.
 
 ## Install
 
-Use Windows 10 or 11 x64. Check SHA256SUMS.txt with PowerShell Get-FileHash before running. Extract the **entire** portable ZIP into a new local folder and run ModScope.exe. Keep all adjacent files. Alternatively run ModScope-Setup.exe for a per-user installation and Start menu shortcut. Windows may warn about an unknown publisher. Do not disable security protections.
+Use Windows 10 or 11 x64. Download the newest build from [Releases](https://github.com/Ruairi970/ModScope/releases/latest). Check SHA256SUMS.txt with PowerShell Get-FileHash before running. Extract the **entire** portable ZIP into a new local folder and run ModScope.exe. Keep all adjacent files. Alternatively run ModScope-Setup.exe for a per-user installation and Start menu shortcut. Windows may warn about an unknown publisher. Do not disable security protections.
 
-Both builds use the current user's Electron data directory, normally %APPDATA%\\modscope. The portable program requires no installation but still saves settings there. Removing the program leaves personal data, archives and reports intact. The installer registers an uninstaller in Windows Settings. No account, password or API key is needed. Launch via Steam hands a numeric App ID to the installed Steam client and may cause Steam to connect or update.
+Both builds use the current user's Electron data directory, normally %APPDATA%\\modscope. The portable program requires no installation but still saves settings there. Removing the program leaves personal data, archives and reports intact. The installer registers an uninstaller in Windows Settings. No account, password or API key is needed. When the installed copy starts, it asks GitHub whether a newer release exists. If so it offers **Update now**, which downloads ModScope-Setup.exe, checks it against the release's SHA256SUMS.txt, installs it silently and reopens ModScope. The portable copy offers the release page instead. This check sends nothing about your games or mods; set `MODSCOPE_NO_UPDATE=1` to turn it off. Launch via Steam hands a numeric App ID to the installed Steam client and may cause Steam to connect or update.
 
 ## Get started
 
