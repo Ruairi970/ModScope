@@ -1,37 +1,21 @@
+// Builds the Windows x64 release of ModScope into Release\:
+//   Release\ModScope\ModScope.exe          the app, ready to run
+//   Release\Packages\ModScope-win-x64.zip  portable ZIP of that folder
+//   Release\Packages\ModScope-Setup.exe    per-user installer (needs NSIS)
 const fs = require("fs"),
-  { join: j, resolve } = require("path"),
-  { execFileSync } = require("child_process"),
-  crypto = require("crypto");
-const run = (bin, ...args) => execFileSync(bin, args, { stdio: "inherit" });
-const version = require("./package-lock.json").packages["node_modules/electron"]
-  .version;
-const zip = resolve(process.env.ELECTRON_WIN || "electron.zip");
-if (!fs.existsSync(zip))
-  run(
-    "curl",
-    "-fL",
-    "https://github.com/electron/electron/releases/download/v" +
-      version +
-      "/electron-v" +
-      version +
-      "-win32-x64.zip",
-    "-o",
-    zip,
-  );
-if (
-  crypto.createHash("sha256").update(fs.readFileSync(zip)).digest("hex") !==
-  "43f2f823a263ee7d3ac71282e26c417c9e4417bbefdfa97ede3fde15daf5a46d"
-)
-  throw Error("Runtime SHA mismatch");
-const root = fs.mkdtempSync(j(require("os").tmpdir(), "modscope-build-")),
-  dest = j(root, "ModScope"),
-  app = j(dest, "resources/app"),
-  out = resolve(process.env.OUTPUT || "dist");
-fs.mkdirSync(out, { recursive: true });
-run("unzip", "-q", zip, "-d", dest);
+  { join: j } = require("path"),
+  t = require("./build/tools");
+process.chdir(__dirname);
+const zip = t.runtime(),
+  out = t.output(),
+  dest = j(out, "ModScope"),
+  app = j(dest, "resources", "app"),
+  pkgs = t.packages();
+t.remove(dest);
+t.extract(zip, dest);
 fs.renameSync(j(dest, "electron.exe"), j(dest, "ModScope.exe"));
-fs.mkdirSync(app, { recursive: true });
-for (let f of [
+t.mkdir(app);
+for (const f of [
   "core",
   "ui",
   "package.json",
@@ -40,37 +24,32 @@ for (let f of [
   "preload.js",
 ])
   fs.cpSync(f, j(app, f), { recursive: true });
-for (let [dir, info] of Object.entries(require("./package-lock.json").packages))
-  if (dir && !info.dev) fs.cpSync(dir, j(app, dir), { recursive: true });
-for (let f of [...fs.readdirSync(".").filter((x) => x.endsWith(".md")), "docs"])
+t.dependencies(app);
+for (const f of [
+  ...fs.readdirSync(".").filter((x) => x.endsWith(".md")),
+  "docs",
+])
   fs.cpSync(f, j(dest, f), { recursive: true });
-let portable = j(out, "ModScope-win-x64.zip");
-if (fs.existsSync(portable)) throw Error("Use a fresh output directory");
-execFileSync("zip", ["-q", "-r", "-1", portable, "ModScope"], {
-  cwd: root,
-  stdio: "inherit",
-});
-if (!process.env.NO_SETUP) {
-  let paths = fs
+t.zip(out, "ModScope", j(pkgs, "ModScope-win-x64.zip"));
+t.remove(j(pkgs, "ModScope-Setup.exe"));
+const remove = j(t.work(), "ModScope-remove.nsh"),
+  paths = fs
     .readdirSync(dest, { recursive: true })
     .sort((a, b) => b.length - a.length);
-  fs.writeFileSync(
-    j(root, "remove.nsh"),
-    paths
-      .map(
-        (f) =>
-          (fs.statSync(j(dest, f)).isDirectory() ? "RMDir" : "Delete") +
-          ' "$INSTDIR\\' +
-          f.replaceAll("/", "\\") +
-          '"',
-      )
-      .join("\n"),
-  );
-  run(
-    process.env.MAKENSIS || "makensis",
-    "-V2",
-    "-DROOT=" + root,
-    "-DOUT=" + out,
-    "installer.nsi",
-  );
-}
+fs.writeFileSync(
+  remove,
+  paths
+    .map(
+      (f) =>
+        (fs.statSync(j(dest, f)).isDirectory() ? "RMDir" : "Delete") +
+        ' "$INSTDIR\\' +
+        f.replaceAll("/", "\\") +
+        '"',
+    )
+    .join("\n"),
+);
+t.nsis("installer.nsi", { SRC: dest, REMOVE: remove, OUT: pkgs });
+t.sums();
+console.log(
+  "ModScope " + require("./package.json").version + " built in " + out,
+);
