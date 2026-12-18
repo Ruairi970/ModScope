@@ -19,6 +19,7 @@ const pages = [
   "Investigations",
   "Optimise",
   "Patch Builder",
+  "Backups & testing",
 ];
 const paths = [
   "M3 3h7v8H3zM14 3h7v5h-7zM3 15h7v6H3zM14 12h7v9h-7z",
@@ -39,7 +40,7 @@ paths.push("M10 3a7 7 0 1 0 0 14a7 7 0 1 0 0 -14M15 15l6 6");
 // with several views shows them as tabs. The first view is the section's default.
 const groups = [
   ["Dashboard", 0, [0, "Overview"], [12, "Investigation"]],
-  ["Mods", 2, [2, "Installed"], [4, "Load Order"]],
+  ["Mods", 2, [2, "Installed"], [4, "Load Order"], [15, "Backups & testing"]],
   [
     "Compatibility",
     3,
@@ -481,6 +482,7 @@ function render() {
   }
   main.innerHTML =
     tabs() +
+    ModLists.banner() +
     [
       dashboard,
       null,
@@ -509,6 +511,7 @@ function render() {
       Guide.view,
       Optimise.view,
       Patch.view,
+      ModLists.view,
     ][page]();
 }
 
@@ -1829,6 +1832,7 @@ async function action(a, i) {
   if (a.startsWith("guide-")) return Guide.act(a.slice(6), i);
   if (a.startsWith("optimise-")) return Optimise.act(a.slice(9), i);
   if (a.startsWith("patch-")) return Patch.act(a.slice(6), i);
+  if (a.startsWith("ml-")) return ModLists.act(a.slice(3), i);
   let x = d?.profiles[i],
     l = d?.lab;
   switch (a) {
@@ -2278,8 +2282,7 @@ async function action(a, i) {
     case "Compare":
       return modal(
         "Changes since " + x.name,
-        ((c) =>
-          c.length ? pre(c) : "<p>No changes since this snapshot.</p>")(
+        ((c) => (c.length ? pre(c) : "<p>No changes since this snapshot.</p>"))(
           changes(x, s),
         ),
       );

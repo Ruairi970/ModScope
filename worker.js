@@ -43,6 +43,35 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
       return require("./core/patch").status(s, path);
     case "patch-remove":
       return require("./core/patch").remove(path);
+    // Mod list backups and quick test switching (core/modlist). `path` carries the request.
+    // Listing runs in desktop.js so it never blocks a job.
+    case "modlist-backup":
+      return require("./core/modlist").snapshot(
+        g,
+        require("path").dirname(db),
+        s,
+        path,
+      ).id;
+    case "modlist-apply":
+      return require("./core/modlist").apply(
+        g,
+        require("path").dirname(db),
+        s,
+        path,
+      );
+    case "modlist-restore":
+      return require("./core/modlist").restore(
+        g,
+        require("path").dirname(db),
+        s,
+        path,
+      );
+    case "modlist-delete":
+      return require("./core/modlist").remove(
+        g,
+        require("path").dirname(db),
+        path,
+      );
   }
 }
 run(workerData)

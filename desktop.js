@@ -112,6 +112,31 @@ else
               ) || "Diff time limit",
           };
         }
+        case "modlist":
+          // Read-only and quick: runs here so it never blocks a worker job.
+          return require("./core/modlist").list(
+            { ...arg.g, docs: app.getPath("documents") },
+            data,
+            arg.s,
+          );
+        case "launch-direct": {
+          // Fixed executable inside the game folder (core/modlist direct()), started
+          // from its own folder so the game finds its files.
+          let exe = require("./core/modlist").direct({
+            id: String(arg?.id),
+            dir: String(arg?.dir || ""),
+            wotc: !!arg?.wotc,
+          });
+          if (!exe) throw Error("Game executable not found");
+          require("child_process")
+            .spawn(exe, [], {
+              cwd: p.dirname(exe),
+              detached: true,
+              stdio: "ignore",
+            })
+            .unref();
+          return true;
+        }
         case "cancel":
           return active?.terminate();
         default:
