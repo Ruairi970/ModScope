@@ -49,7 +49,15 @@ async function start(empty = false) {
   w.setDefaultTimeout(9500);
   w.on("pageerror", (e) => errors.push(e.message));
   if (empty) return w.getByText("Find your games").waitFor();
-  await w.locator("#game").waitFor();
+  // A fresh data folder opens first-run setup with the only supported game preselected.
+  await w.locator("#game, .welcome").first().waitFor();
+  if (await w.locator(".welcome").count()) {
+    await snap("welcome");
+    return assert.match(
+      await w.locator(".choice.active").innerText(),
+      /Test Kingdom/,
+    );
+  }
   assert.match(await w.locator("#game").innerText(), /Test Kingdom/);
 }
 async function snap(name, width = 1366, height = 768) {
@@ -95,7 +103,9 @@ async function scan(a) {
       .waitFor();
     await w.locator("#appid").fill("");
     await click("add");
-    await w.getByText(/Run a quick scan/).waitFor();
+    await w.getByText(/Steam wasn't found/).waitFor();
+    await snap("welcome-no-steam");
+    await w.getByText("Scan Manual").waitFor();
     await scan("scan");
     await w.getByText("No installed mods detected").waitFor();
     const unreadableLog = p.join(f.root, "bad.log");

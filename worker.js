@@ -9,8 +9,12 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
       return require("./core/backup").backup(s.mods, path, progress);
     case "restore":
       return require("./core/backup").restore(path[0], path[1], progress);
-    case "discover":
-      return discover(path);
+    case "discover": {
+      const r = discover(path),
+        { specs } = require("./core/adapters");
+      for (const x of r.games) x.supported = x.id in specs;
+      return r;
+    }
     case "scan":
       return scan(g, db, deep, progress);
     case "logs":
