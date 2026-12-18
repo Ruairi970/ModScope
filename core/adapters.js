@@ -1,0 +1,866 @@
+const { j, lower, list, read, optional, kv } = require("./discovery"),
+  { xml, ini, script, many } = require("./formats"),
+  fs = require("fs"),
+  p = require("path"),
+  os = require("os");
+const semver = require("semver");
+const specs = {
+  1158310: [
+    "Crusader Kings III",
+    "Paradox Interactive/Crusader Kings III",
+    "mod",
+    "Clausewitz blocks, event IDs, references, localisation, replace_path, dlc_load.json",
+  ],
+  268500: [
+    "XCOM 2",
+    "My Games/XCOM2",
+    "XComGame/Mods",
+    "XComMod, class overrides, INI arrays, XComModOptions.ini",
+  ],
+  400750: [
+    "Gates of Hell",
+    "My Games/gates of hell",
+    "mods",
+    "mod.info requirements, options.set list, selected text declarations",
+  ],
+  294100: [
+    "RimWorld",
+    "",
+    "Mods",
+    "About XML, package requirements, ordering, Defs and patch targets",
+  ],
+  489830: [
+    "Skyrim SE",
+    "My Games/Skyrim Special Edition",
+    "Data",
+    "Loose plugin headers and masters, plugins.txt",
+  ],
+  377160: [
+    "Fallout 4",
+    "My Games/Fallout4",
+    "Data",
+    "Loose plugin headers and masters, plugins.txt",
+  ],
+  108600: [
+    "Project Zomboid",
+    "",
+    "mods",
+    "Nested mods, version folders, mod.info and server Mods entries",
+  ],
+  261550: [
+    "Bannerlord",
+    "Mount and Blade II Bannerlord",
+    "Modules",
+    "SubModule XML, requirements, LauncherData singleplayer",
+  ],
+};
+function adapter(g) {
+  let [title, sub, folder, coverage] = specs[g.id] || [
+    "Generic",
+    "",
+    "mods",
+    "File fingerprints and structured key comparison only",
+  ];
+  let home = os.homedir(),
+    docs = g.docs || j(home, "Documents"),
+    local = process.env.LOCALAPPDATA || j(home, "AppData/Local");
+  let user =
+    g.user ||
+    {
+      294100: j(local, "../LocalLow/Ludeon Studios/RimWorld by Ludeon Studios"),
+      108600: j(home, "Zomboid"),
+    }[g.id] ||
+    (sub ? j(docs, sub) : "");
+  let version = g.version,
+    dirs = [j(g.dir, folder)],
+    configs = [],
+    logs = [],
+    vanilla = g.dir;
+  if (user)
+    logs = ["logs", "crashes", "Logs", "Crashes", "log", "XComGame/Logs"]
+      .map((x) => j(user, x))
+      .filter(fs.existsSync);
+  switch (g.id) {
+    case "1158310":
+      dirs = [j(user, "mod")];
+      configs = [j(user, "dlc_load.json")];
+      vanilla = j(g.dir, "game");
+      break;
+    case "268500":
+      if (g.wotc) {
+        dirs = [j(g.dir, "XCom2-WarOfTheChosen/XComGame/Mods")];
+        if (!g.user) user = j(docs, "My Games/XCOM2 War of the Chosen");
+      }
+      configs = [j(user, "XComGame/Config/XComModOptions.ini")];
+      logs = [j(user, "XComGame/Logs")];
+      break;
+    case "261550": {
+      configs = [j(user, "Configs/LauncherData.xml")];
+      if (!version)
+        try {
+          version = xml(read(j(g.dir, "bin/Win64_Shipping_Client/Version.xml")))
+            .Version.Singleplayer["@Value"];
+        } catch {}
+      break;
+    }
+    case "400750": {
+      if (g.user) configs = [j(user, "options.set")];
+      break;
+    }
+    case "294100":
+      if (!version)
+        version = optional(j(g.dir, "Version.txt")).match(
+          /^\s*(\d+\.\d+(?:\.\d+)?)/,
+        )?.[1];
+      if (!g.user && process.platform === "linux")
+        user = j(
+          home,
+          ".config/unity3d/Ludeon Studios/RimWorld by Ludeon Studios",
+        );
+      configs = [j(user, "Config/ModsConfig.xml")];
+      logs = [j(user, "Player.log")];
+      break;
+    case "489830":
+    case "377160":
+      configs = [
+        j(
+          local,
+          g.id === "489830" ? "Skyrim Special Edition" : "Fallout4",
+          "plugins.txt",
+        ),
+      ];
+      vanilla = dirs[0];
+      break;
+    case "108600":
+      dirs.push(j(user, "mods"));
+      logs = [j(user, "console.txt")];
+      break;
+  }
+  if (g.config) configs = [g.config];
+
+  if (typeof version !== "string") version = undefined;
+  let capabilities = {
+    Analysis: coverage,
+    Activation: g.order
+      ? "Manual checklist"
+      : configs.length
+        ? configs
+            .filter(fs.existsSync)
+            .map((f) => p.basename(f))
+            .join(", ") || "No configuration detected"
+        : "Manual checklist only",
+    Precedence:
+      {
+        1158310: "Loose-path and replacement evidence",
+        268500: "INI operations only",
+        294100: "Version folders, direct Defs and XPath comparisons",
+        489830: "Plugin requirements only",
+        377160: "Plugin requirements only",
+      }[g.id] || "Engine precedence unknown",
+    Limits: "No runtime verification or subscription data",
+  };
+  return {
+    title,
+    version,
+    capabilities,
+    coverage,
+    dirs: [...new Set([...dirs, ...(g.extra || [])])],
+    configs,
+    logs: [...logs, ...(g.logs || [])].filter(fs.existsSync),
+    user,
+    vanilla,
+    metadata: (m) => meta({ ...g, version }, m),
+    order: () => order(g, configs[0], user),
+  };
+}
+function parseGem(t) {
+  // Text-only GEM groups, e.g. {mod {name "X"} {require "mod_123"}}
+  let groups = [],
+    stack = [groups],
+    tokens = 0;
+  for (let m of t.matchAll(
+    /\/\/[^\n]*|;[^\n]*|"(?:\\.|[^"\\])*"|[{}"]|[^\s{}"]+/g,
+  )) {
+    let token = m[0],
+      top = stack.at(-1);
+    if (++tokens > 100000 || stack.length > 64)
+      throw Error("GEM nesting or token limit");
+    if (token.startsWith("//") || token.startsWith(";")) continue;
+    if (token === "{") {
+      let node = [];
+      top.push(node);
+      stack.push(node);
+    } else if (token === "}") {
+      if (stack.length === 1) throw Error("Unexpected GEM brace");
+      stack.pop();
+    } else if (token === '"') throw Error("Unclosed GEM quote");
+    else
+      top.push(
+        token.startsWith('"') ? token.slice(1, -1).replace(/\\"/g, '"') : token,
+      );
+  }
+  if (stack.length !== 1) throw Error("Unclosed GEM group");
+  return groups;
+}
+function clean(x) {
+  return typeof x === "string"
+    ? x.trim()
+    : typeof x?.["#text"] === "string"
+      ? x["#text"].trim()
+      : "";
+}
+function strings(xs) {
+  return [...new Set(xs.map(clean).filter(Boolean))];
+}
+function order(g, f, user) {
+  if (Array.isArray(g.order)) return g.order;
+  if (!f || !fs.existsSync(f)) return null;
+  let t = read(f);
+  switch (g.id) {
+    case "1158310":
+      return JSON.parse(t).enabled_mods?.map((x) => lower(x).split("/").pop());
+    case "268500": {
+      if (!/\bActiveMods\s*=/i.test(t)) {
+        let aml = require("./xcom").parseAML(t);
+        if (aml) return aml;
+      }
+      let active = [],
+        found = false;
+      for (let x of ini(t)) {
+        if (lower(x.k) !== "activemods") continue;
+        found = true;
+        if (x.op === "!") active = [];
+        else if (x.op === "-")
+          active = active.filter((id) => lower(id) !== lower(x.v));
+        else if (x.v && !active.includes(x.v)) active.push(x.v);
+      }
+      return found ? active : null;
+    }
+    case "400750": {
+      let mods = parseGem(t)
+        .find((x) => x[0] === "options")
+        ?.find((x) => x[0] === "mods");
+      return mods
+        ? strings(mods.slice(1)).map((x) => x.replace(/:\d+$/, ""))
+        : null;
+    }
+    case "108600": {
+      let mods = ini(t).find((x) => lower(x.k) === "mods");
+      return mods
+        ? strings(mods.v.split(";")).map((x) => x.replace(/^\\/, ""))
+        : null;
+    }
+    case "261550": {
+      let root = xml(t).UserData?.SingleplayerData?.ModDatas;
+      if (root == null) return null;
+      let rows = many(root.UserModData);
+      if (
+        rows.some(
+          (x) => !clean(x.Id) || !/^(true|false)$/i.test(clean(x.IsSelected)),
+        )
+      )
+        throw Error("Invalid LauncherData");
+      return rows
+        .filter((x) => lower(x.IsSelected) === "true")
+        .map((x) => x.Id);
+    }
+    case "294100": {
+      let active = xml(t).ModsConfigData?.activeMods;
+      return active == null ? null : strings(many(active.li));
+    }
+    case "489830":
+    case "377160": {
+      if (
+        g.id === "377160" &&
+        ["Fallout4.ini", "Fallout4Custom.ini"].some((file) =>
+          /^\s*sTestFile\d*\s*=\s*\S+/im.test(optional(j(user, file))),
+        )
+      )
+        throw Error(
+          "Fallout4 INI test files override plugins.txt. Confirm activation manually.",
+        );
+      let implicit =
+        g.id === "489830"
+          ? [
+              "Skyrim.esm",
+              "Update.esm",
+              "Dawnguard.esm",
+              "HearthFires.esm",
+              "Dragonborn.esm",
+            ]
+          : [
+              "Fallout4.esm",
+              "DLCRobot.esm",
+              "DLCworkshop01.esm",
+              "DLCCoast.esm",
+              "DLCworkshop02.esm",
+              "DLCworkshop03.esm",
+              "DLCNukaWorld.esm",
+              "DLCUltraHighResolution.esm",
+            ];
+      implicit.push(
+        ...optional(
+          j(g.dir, g.id === "489830" ? "Skyrim.ccc" : "Fallout4.ccc"),
+        ).split(/\r?\n/),
+      );
+      let names = new Set(list(j(g.dir, "Data")).map((x) => lower(x.name)));
+      let rows = t
+        .split(/\r?\n/)
+        .map((x) => x.trim())
+        .filter((x) => /^\*.*\.es[mpl]$/i.test(x))
+        .map((x) => x.slice(1).trim());
+      return [
+        ...new Set(
+          [...implicit.filter((x) => names.has(lower(x))), ...rows].map(lower),
+        ),
+      ];
+    }
+    default:
+      return null;
+  }
+}
+function meta(g, m) {
+  let d = m.path,
+    find = (re) => list(d).find((x) => x.isFile() && re.test(x.name))?.name;
+  if (g.id === "1158310") {
+    let f = find(/^descriptor\.mod$/i);
+    if (!f && !m.external) return;
+    m.metadataState = "Parsed";
+    let a = script(read(f ? j(d, f) : m.external)),
+      val = (k) => a.find((x) => x.k === k)?.v;
+    m.name = val("name") || m.name;
+    m.id = val("remote_file_id") || m.workshop || m.name;
+    m.version = val("version");
+    m.supported = val("supported_version");
+    m.requires = many(val("dependencies"))
+      .map((x) => x.v)
+      .filter(Boolean);
+    m.replace = a
+      .filter((x) => x.k === "replace_path")
+      .map((x) => lower(x.v).replace(/\/$/, ""));
+  }
+  if (g.id === "268500") {
+    let f = find(/\.xcommod$/i);
+    if (!f) return require("./xcom").metadata(g, m);
+    m.metadataState = "Parsed";
+    let rows = ini(read(j(d, f))),
+      get = (k) => rows.find((x) => lower(x.k) === k)?.v;
+    m.id = p.parse(f).name;
+    m.name = get("title") || m.id;
+    m.description = get("description");
+    m.author = get("author");
+    m.version = get("version");
+    m.requires = rows
+      .filter((x) => /^(requiredmods?|requireddlcs?)$/i.test(x.k))
+      .flatMap((x) => x.v.split(",").map((s) => s.trim()));
+  }
+  if (g.id === "268500") require("./xcom").metadata(g, m);
+  if (g.id === "400750" && find(/^mod\.info$/i)) {
+    let rows = parseGem(read(j(d, find(/^mod\.info$/i))));
+    rows = rows.find((x) => x[0] === "mod")?.slice(1) || rows;
+    let vals = (k) =>
+      strings(rows.filter((x) => lower(x[0]) === k).flatMap((x) => x.slice(1)));
+    if (!vals("name").length) throw Error("Missing GEM mod name");
+    m.metadataState = "Parsed";
+    m.name = vals("name")[0];
+    m.description = vals("desc")[0];
+    m.minGameVersion = vals("mingameversion")[0];
+    m.maxGameVersion = vals("maxgameversion")[0];
+    m.supported = [m.minGameVersion, m.maxGameVersion]
+      .filter(Boolean)
+      .join(" – ");
+    m.requires = vals("require").map((x) => x.replace(/^mod_(\d+)$/i, "$1"));
+  }
+  if (g.id === "108600") {
+    let choices = list(d)
+      .filter(
+        (x) =>
+          x.isDirectory() &&
+          /^\d+(?:\.\d+){0,2}$/.test(x.name) &&
+          fs.existsSync(j(d, x.name, "mod.info")),
+      )
+      .map((x) => x.name)
+      .sort((a, b) =>
+        semver.rcompare(
+          semver.coerce(a) || "0.0.0",
+          semver.coerce(b) || "0.0.0",
+        ),
+      );
+    let current = semver.coerce(g.version || "");
+    let chosen = current
+      ? choices.find(
+          (k) => semver.coerce(k) && semver.lte(semver.coerce(k), current),
+        )
+      : choices.length === 1 && !fs.existsSync(j(d, "mod.info"))
+        ? choices[0]
+        : null;
+    let folder =
+      chosen ||
+      (fs.existsSync(j(d, "mod.info"))
+        ? ""
+        : list(d).some((x) => x.name === "common" && x.isDirectory())
+          ? "common"
+          : "");
+    if (choices.length) m.versionFolders = choices;
+    if (!current && choices.length > 1) {
+      m.metadataNote =
+        "Select a game version to resolve multiple mod.info files";
+      return;
+    }
+    let file = j(d, folder, "mod.info");
+    if (!fs.existsSync(file)) return;
+    for (let x of ini(read(file))) {
+      let k = lower(x.k);
+      let mapped = {
+        require: "requires",
+        incompatible: "incompatible",
+        loadmodbefore: "before",
+        loadmodafter: "after",
+      };
+      if (Object.hasOwn(mapped, k))
+        m[mapped[k]].push(...strings(x.v.split(",")));
+      else if (
+        [
+          "name",
+          "id",
+          "description",
+          "version",
+          "author",
+          "versionmin",
+          "versionmax",
+        ].includes(k)
+      )
+        m[k] = x.v;
+    }
+    m.metadataState = "Parsed";
+    m.metadataFolder = folder || ".";
+  }
+  if (
+    g.id === "294100" &&
+    list(d).some((x) => x.isDirectory() && x.name === "About") &&
+    fs.existsSync(j(d, "About/About.xml"))
+  ) {
+    let a = xml(read(j(d, "About/About.xml"))).ModMetaData;
+    if (!clean(a?.packageId)) throw Error("No packageId in About.xml");
+    m.metadataState = "Parsed";
+    m.name = clean(a.name) || m.name;
+    m.id = clean(a.packageId);
+    m.version = clean(a.modVersion);
+    m.author = clean(a.author) || strings(many(a.authors?.li)).join(", ");
+    m.description = clean(a.description);
+    m.supported = strings(many(a.supportedVersions?.li)).join(", ");
+    let minor = g.version?.match(/^\d+\.\d+/)?.[0];
+    function rows(k) {
+      return many((a[k + "ByVersion"]?.["v" + minor] ?? a[k])?.li);
+    }
+    const versions = list(d)
+      .filter((x) => x.isDirectory() && /^\d+\.\d+$/.test(x.name))
+      .map((x) => x.name);
+    if (versions.length) {
+      m.versionFolders = versions;
+      if (semver.coerce(minor || ""))
+        m.selectedFolder = versions
+          .filter(
+            (v) =>
+              semver.coerce(v) &&
+              semver.lte(semver.coerce(v), semver.coerce(minor)),
+          )
+          .sort((a, b) =>
+            semver.rcompare(semver.coerce(a), semver.coerce(b)),
+          )[0];
+      else m.partial = true;
+    }
+    m.customLayout = fs.existsSync(j(d, "LoadFolders.xml"));
+    if (m.customLayout) {
+      m.partial = true;
+      m.metadataNote =
+        "Custom LoadFolders.xml detected. Conditional XML precedence unverified.";
+    }
+    m.alternatives = [];
+    for (let x of rows("modDependencies")) {
+      let id = clean(x.packageId);
+      if (!id) throw Error("Missing dependency packageId");
+      m.requires.push(id);
+      let alts = strings(many(x.alternativePackageIds?.li));
+      if (alts.length && (!minor || parseFloat(minor) >= 1.6))
+        m.alternatives.push([id, ...alts]);
+    }
+    for (let [k, key] of [
+      ["after", "loadAfter"],
+      ["before", "loadBefore"],
+      ["forceAfter", "forceLoadAfter"],
+      ["forceBefore", "forceLoadBefore"],
+      ["incompatible", "incompatibleWith"],
+    ])
+      m[k] = strings(rows(key));
+  }
+  if (g.id === "261550" && fs.existsSync(j(d, "SubModule.xml"))) {
+    let a = xml(read(j(d, "SubModule.xml"))).Module;
+    if (!clean(a?.Id?.["@value"])) {
+      m.name = clean(a?.Name?.["@value"]) || m.name;
+      m.metadataNote =
+        "Module ID unavailable. Directory name is a provisional identifier.";
+      m.partial = true;
+      return;
+    }
+    m.metadataState = "Parsed";
+    m.id = clean(a.Id["@value"]);
+    m.version = clean(a.Version?.["@value"]);
+    m.name = clean(a.Name?.["@value"]) || m.name;
+    for (let x of many(a.DependedModules?.DependedModule)) {
+      let id = clean(x["@Id"]);
+      if (!id) throw Error("Missing DependedModule Id");
+      m[lower(x["@Optional"]) === "true" ? "optional" : "requires"].push(id);
+      if (x["@DependentVersion"])
+        m.requiresVersions[lower(id)] = x["@DependentVersion"];
+    }
+    m.before = strings(
+      many(a.ModulesToLoadAfterThis?.Module).map((x) => x["@Id"]),
+    );
+    m.incompatible = strings(
+      many(a.IncompatibleModules?.Module).map((x) => x["@Id"]),
+    );
+  }
+  if (m.plugin) {
+    let b = Buffer.alloc(1024 * 1024),
+      fd = fs.openSync(d, "r");
+    try {
+      b = b.subarray(0, fs.readSync(fd, b));
+    } finally {
+      fs.closeSync(fd);
+    }
+    if (b.toString("ascii", 0, 4) !== "TES4") throw Error("No TES4 header");
+    if (b.length < 24 || 24 + b.readUInt32LE(4) > b.length)
+      throw Error("Truncated or oversized TES4 header");
+    const end = 24 + b.readUInt32LE(4);
+    m.masterFlag = !!(b.readUInt32LE(8) & 1);
+    for (let i = 24; i < end;) {
+      if (i + 6 > end) throw Error("Truncated TES4 subrecord");
+      let n = b.readUInt16LE(i + 4);
+      if (i + 6 + n > end) throw Error("Invalid TES4 field size");
+      if (
+        b.toString("ascii", i, i + 4) === "MAST" &&
+        (!n || b[i + 5 + n] !== 0)
+      )
+        throw Error("Invalid master name");
+      if (b.toString("ascii", i, i + 4) === "MAST")
+        m.requires.push(b.toString("utf8", i + 6, i + 5 + n));
+      i += 6 + n;
+    }
+    m.metadataState = "Parsed";
+  }
+}
+function inventory(g, a, errors) {
+  let mods = [],
+    seen = new Set(),
+    external = new Map(),
+    enabled;
+  const pathKey = (f) =>
+    process.platform === "win32" ? lower(p.resolve(f)) : p.resolve(f);
+  const warn = (text) => {
+    if (errors.length < 500) errors.push(text);
+  };
+  function children(root) {
+    try {
+      if (fs.lstatSync(root).isSymbolicLink() && !g.extra?.includes(root)) {
+        warn("Skipped linked root. Add its target manually: " + root);
+        return [];
+      }
+      let entries = fs.readdirSync(root, { withFileTypes: true });
+      for (let f of entries)
+        if (f.isSymbolicLink())
+          warn(
+            "Skipped link. Add the real parent folder manually: " +
+              j(root, f.name),
+          );
+      return entries
+        .filter((x) => !x.isSymbolicLink())
+        .sort((x, y) => x.name.localeCompare(y.name));
+    } catch (e) {
+      if (e.code !== "ENOENT" || g.extra?.includes(root)) warn(e.message);
+      return [];
+    }
+  }
+  try {
+    enabled = a.order()?.map(lower);
+  } catch (e) {
+    warn("Load list: " + e.message);
+  }
+  if (!g.order && g.config && !fs.existsSync(g.config))
+    warn("Missing activation file: " + g.config);
+  if (g.missing || !fs.existsSync(g.dir))
+    warn("Game installation unavailable: " + g.dir);
+  function add(path, workshop, info = {}, plugin = false, tracked = true) {
+    let missing = false,
+      key;
+    try {
+      let s = fs.lstatSync(path);
+      if (s.isSymbolicLink() || !(plugin ? s.isFile() : s.isDirectory())) {
+        warn("Skipped link or unexpected entry: " + path);
+        return;
+      }
+      key = pathKey(fs.realpathSync.native(path));
+    } catch (e) {
+      if (e.code !== "ENOENT") {
+        warn(e.message);
+        return;
+      }
+      missing = true;
+      key = pathKey(path);
+    }
+    if (seen.has(key)) return;
+    seen.add(key);
+    let name = p.basename(path),
+      m = {
+        name,
+        id: workshop || name,
+        path,
+        workshop,
+        plugin,
+        subscribed: null,
+        status: missing ? "Missing" : tracked ? "Installed" : "Untracked",
+        workshopManifest: info.manifest || null,
+        updated: +info.timeupdated || null,
+        external: external.get(pathKey(path)),
+        missing,
+        requires: [],
+        after: [],
+        before: [],
+        forceAfter: [],
+        forceBefore: [],
+        optional: [],
+        replace: [],
+        incompatible: [],
+        requiresVersions: Object.create(null),
+        metadataState: "Unknown",
+        count: 0,
+        size: 0,
+        modified: 0,
+      };
+    try {
+      if (!missing) a.metadata(m);
+      if (m.descriptor) m.metadataState = "Parsed";
+      if (!clean(m.id) || !clean(m.name)) throw Error("Invalid ID or name");
+      if (!missing && !plugin) {
+        let children = list(path);
+        if (!children.length) m.status = "Empty";
+        if (m.metadataState === "Unknown" && specs[g.id])
+          m.metadataNote ??= "No recognized manifest for this adapter.";
+      }
+    } catch (e) {
+      m.metadataState = "Invalid";
+      m.partial = true;
+      m.metadataNote = e.message;
+      warn(path + " " + e.message);
+    }
+    m.id = clean(m.id) || workshop || name;
+    m.name = clean(m.name) || name;
+    for (let k of [
+      "requires",
+      "after",
+      "before",
+      "forceAfter",
+      "forceBefore",
+      "optional",
+      "replace",
+      "incompatible",
+    ])
+      m[k] = strings(m[k]);
+    m.before = strings([...m.before, ...m.forceBefore]);
+    m.after = strings([...m.after, ...m.forceAfter]);
+    m.alias = [
+      m.id,
+      name,
+      m.name,
+      workshop,
+      m.publishedId,
+      m.external && p.basename(m.external),
+      workshop && "ugc_" + workshop + ".mod",
+      path,
+    ]
+      .filter(Boolean)
+      .map(lower);
+    m.pos = null;
+    m.enabled = null;
+    m.activationSource = "Unknown";
+    mods.push(m);
+  }
+  // Inventory Workshop entries before any equivalent custom paths. Never infer
+  // subscription from an installation receipt or a leftover item directory.
+  for (let lib of new Set(g.libraries || [g.lib].filter(Boolean))) {
+    if (!/^\d+$/.test(g.id)) continue;
+    let dir = j(lib, "workshop/content", g.id),
+      items = {},
+      details = {};
+    try {
+      let manifest = j(lib, "workshop/appworkshop_" + g.id + ".acf");
+      if (fs.existsSync(manifest)) {
+        let data = kv(read(manifest)).appworkshop;
+        if (!data || (data.appid && data.appid !== g.id))
+          throw Error("Invalid AppWorkshop manifest");
+        items = data.workshopitemsinstalled || {};
+        details = data.workshopitemdetails || {};
+      }
+    } catch (e) {
+      warn("Workshop " + lib + ": " + e.message);
+    }
+    let numeric = (d) =>
+      children(d)
+        .filter((x) => x.isDirectory() && /^\d+$/.test(x.name))
+        .map((x) => x.name);
+    let pending = new Set(numeric(j(lib, "workshop/downloads", g.id)));
+    for (let id of new Set([
+      ...numeric(dir),
+      ...Object.keys(items),
+      ...pending,
+    ])) {
+      if (!/^\d+$/.test(id)) continue;
+      let root = j(dir, id),
+        info = items[id];
+      let before = mods.length;
+      let sub =
+        g.id === "108600" &&
+        list(dir).some((x) => x.name === id && x.isDirectory())
+          ? children(j(root, "mods")).filter((x) => x.isDirectory())
+          : [];
+      if (sub.length)
+        for (let c of sub)
+          add(j(root, "mods", c.name), id, info, false, !!info);
+      else add(root, id, info, false, !!info);
+      for (let m of mods.slice(before)) {
+        if (pending.has(id))
+          m.status = m.missing ? "Incomplete" : "Pending update";
+        else if (
+          !m.missing &&
+          details[id]?.timeupdated &&
+          +details[id].timeupdated > m.updated &&
+          m.updated
+        )
+          m.status = "Update indicated";
+      }
+    }
+  }
+  for (let d of a.dirs) {
+    let entries = children(d);
+    if (g.id === "1158310")
+      for (let f of entries.filter((x) => x.isFile() && /\.mod$/i.test(x.name)))
+        try {
+          let file = j(d, f.name),
+            v = script(read(file)).find((x) => x.k === "path")?.v;
+          if (
+            typeof v !== "string" ||
+            !v ||
+            v.includes("..") ||
+            /^[\\/]{2}/.test(v)
+          )
+            continue;
+          let target = p.isAbsolute(v) ? p.resolve(v) : p.resolve(d, "..", v);
+          if (pathKey(p.dirname(target)) === pathKey(d))
+            external.set(pathKey(target), file);
+          else if (!mods.some((m) => pathKey(m.path) === pathKey(target)))
+            warn(
+              "External mod path not indexed. Add its parent manually: " + file,
+            );
+        } catch (e) {
+          warn(e.message);
+        }
+    for (let x of entries) {
+      if (["489830", "377160"].includes(g.id) && d === a.vanilla) {
+        if (x.isFile() && /\.(esm|esp|esl)$/i.test(x.name))
+          add(j(d, x.name), null, {}, true);
+      } else if (x.isDirectory()) add(j(d, x.name));
+    }
+  }
+  for (let d of external.keys()) add(d);
+  if (g.id === "294100") {
+    let data = j(g.dir, "Data");
+    for (let x of children(data))
+      if (
+        x.isDirectory() &&
+        list(j(data, x.name)).some(
+          (e) => e.isDirectory() && e.name === "About",
+        ) &&
+        fs.existsSync(j(data, x.name, "About/About.xml"))
+      ) {
+        let n = mods.length;
+        add(j(data, x.name));
+        if (mods.length > n) mods[n].builtin = true;
+      }
+  }
+  if (enabled) {
+    let index = new Map();
+    function bind(key, m) {
+      if (!key) return;
+      let k = lower(key),
+        bucket = index.get(k) || new Set();
+      bucket.add(m);
+      index.set(k, bucket);
+    }
+    for (let m of mods) {
+      m.activationSource = g.order
+        ? "Manual checklist"
+        : p.basename(a.configs[0] || "");
+      if (g.order || !["489830", "377160"].includes(g.id)) m.enabled = false;
+      if (g.order) {
+        bind(m.path, m);
+        continue;
+      }
+      if (g.id === "1158310") {
+        if (m.external) bind(p.basename(m.external), m);
+        if (m.workshop) bind("ugc_" + m.workshop + ".mod", m);
+        if (!m.external && !m.workshop) m.enabled = null;
+      } else {
+        if (!m.amlDisabled) bind(m.id, m);
+        if (g.id === "294100" && m.workshop) bind(m.id + "_steam", m);
+        if (g.id === "400750" && m.workshop) bind("mod_" + m.workshop, m);
+      }
+    }
+    for (let [pos, id] of enabled.entries()) {
+      let candidates = [...(index.get(id) || [])];
+      if (!candidates.length) {
+        warn("Active list entry has no indexed provider: " + id);
+        continue;
+      }
+      if (candidates.length > 1) {
+        warn("Ambiguous activation: " + id);
+        for (let m of candidates) {
+          m.enabled = null;
+          m.activationAmbiguous = true;
+          m.pos = null;
+        }
+        continue;
+      }
+      let m = candidates[0];
+      if (m.pos) {
+        warn("Duplicate activation entry: " + id);
+        continue;
+      }
+      if (m.activationAmbiguous) continue;
+      m.pos = pos + 1;
+      m.enabled = true;
+    }
+  }
+  for (let m of mods) {
+    if (m.amlDisabled) {
+      m.pos = null;
+      m.enabled = false;
+      m.activationSource = "AML disabled descriptor";
+    }
+    for (let group of m.alternatives || []) {
+      let index = m.requires.indexOf(group[0]);
+      if (index < 0) continue;
+      let match =
+        group.find((id) =>
+          mods.some(
+            (x) => !x.missing && x.enabled && lower(x.id) === lower(id),
+          ),
+        ) ||
+        group.find((id) =>
+          mods.some((x) => !x.missing && lower(x.id) === lower(id)),
+        );
+      if (match) m.requires[index] = match;
+    }
+  }
+  return mods.sort((x, y) => (x.pos || Infinity) - (y.pos || Infinity));
+}
+module.exports = { adapter, inventory, specs };

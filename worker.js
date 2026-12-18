@@ -1,0 +1,28 @@
+const { parentPort, workerData } = require("worker_threads"),
+  d = require("./core/diagnostics"),
+  { scan } = require("./core/scan"),
+  { discover } = require("./core/discovery");
+async function run({ op, g, path, db, s, deep }) {
+  let progress = (x) => parentPort.postMessage({ progress: x });
+  switch (op) {
+    case "backup":
+      return require("./core/backup").backup(s.mods, path, progress);
+    case "restore":
+      return require("./core/backup").restore(path[0], path[1], progress);
+    case "discover":
+      return discover(path);
+    case "scan":
+      return scan(g, db, deep, progress);
+    case "logs":
+      return d.logs(path);
+    case "diagnose":
+      return d.diagnose(path, s, progress);
+    case "save":
+      return d.saveInfo(path, s, g);
+    case "rules":
+      return require("./core/graph").validate(JSON.parse(path));
+  }
+}
+run(workerData)
+  .then((result) => parentPort.postMessage({ result }))
+  .catch((e) => parentPort.postMessage({ error: e.message }));

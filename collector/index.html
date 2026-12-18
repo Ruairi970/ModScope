@@ -1,0 +1,258 @@
+<!doctype html><meta charset="utf-8" /><meta
+  http-equiv="Content-Security-Policy"
+  content="default-src 'self';style-src 'unsafe-inline';connect-src 'none';object-src 'none';base-uri 'none'"
+/><title>ModScope Collector</title>
+<style>
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    background: #101419;
+    color: #e2edf2;
+    font:
+      15px/1.5 "Segoe UI",
+      sans-serif;
+    color-scheme: dark;
+    margin: 24px auto;
+    padding: 0 28px;
+    max-width: 1130px;
+  }
+  header,
+  nav {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  header {
+    justify-content: space-between;
+  }
+  h1 {
+    font-size: 24px;
+    margin: 0;
+  }
+  h2 {
+    font-size: 17px;
+    margin: 0 0 12px;
+  }
+  b,
+  small {
+    color: #64dfcb;
+  }
+  small {
+    letter-spacing: 1px;
+  }
+  article {
+    border: 1px solid #31404c;
+    background: #192129;
+    border-radius: 9px;
+    padding: 16px 20px;
+    margin-top: 14px;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    padding: 7px 12px;
+    border-radius: 5px;
+    border: 1px solid #384856;
+    background: #111920;
+    max-width: 100%;
+  }
+  button {
+    cursor: pointer;
+    background: #243440;
+  }
+  button:hover {
+    border-color: #64dfcb;
+  }
+  .primary {
+    background: #64dfcb;
+    color: #12212b;
+    font-weight: bold;
+  }
+  button:disabled {
+    opacity: 0.45;
+  }
+  input {
+    accent-color: #64dfcb;
+  }
+  #game {
+    width: 100%;
+    margin-bottom: 12px;
+  }
+  summary {
+    cursor: pointer;
+    margin-top: 10px;
+    color: #adc6d6;
+  }
+  p,
+  pre {
+    color: #b8c8d4;
+    margin: 8px 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  #options {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin: 0 0 14px;
+  }
+  #notes {
+    flex: 1;
+  }
+  footer {
+    position: sticky;
+    bottom: 0;
+    background: #101419;
+    padding: 15px 0;
+    color: #64dfcb;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    overflow-wrap: anywhere;
+  }
+  #status {
+    flex: 1;
+  }
+  textarea {
+    width: 100%;
+    font: 13px/1.5 monospace;
+    height: 42vh;
+  }
+  #paths {
+    font-size: 13px;
+  }
+  #ironResult {
+    max-height: 165px;
+    overflow: auto;
+    color: #64dfcb;
+  }
+  #ironPanel {
+    margin-top: 14px;
+  }
+</style>
+<header>
+  <h1><b>◇</b> ModScope Collector</h1>
+  <small>LOCAL ONLY　 /　 1.1</small>
+</header>
+<form id="form">
+  <article>
+    <h2>1　Choose a Steam installation</h2>
+    <select id="game" aria-label="Installed game"></select>
+    <nav>
+      <button type="button" id="library">Add Steam library</button
+      ><button type="button" id="discover">Refresh</button
+      ><input
+        id="version"
+        placeholder="Game version (optional)"
+        aria-label="Game version"
+      /><label><input type="checkbox" id="wotc" /> XCOM 2 WotC</label>
+    </nav>
+    <div id="ironPanel" hidden>
+      <h2>Irony · Crusader Kings III</h2>
+      <nav>
+        <label
+          ><input type="checkbox" checked id="irony" /> Include selected
+          collection and order</label
+        ><button id="ironyFile" type="button">Choose Irony database</button>
+      </nav>
+      <label
+        ><input checked type="checkbox" id="useIrony" /> Analyse the Irony order
+        when every entry matches</label
+      >
+      <p>
+        Reads the highest version Database JSON in
+        %APPDATA%&#92;Mario&#92;IronyModManager. Select another file for
+        portable installations. Incomplete mappings fall back to CK3 launcher
+        hints.
+      </p>
+      <small id="ironPath"></small>
+    </div>
+    <details>
+      <summary>Custom paths and existing ModScope report</summary>
+      <p>
+        Select the game's user folder containing its settings, a parent folder
+        of local mods, a specific text log, or a ModScope JSON report. Reset
+        clears these choices.
+      </p>
+      <nav>
+        <button type="button" id="user">User folder</button
+        ><button type="button" id="extra">Mod folder</button
+        ><button type="button" id="log">Text log</button
+        ><button type="button" id="report">JSON report</button
+        ><button type="button" id="reset">Reset paths</button>
+      </nav>
+      <pre id="paths"></pre>
+    </details>
+  </article>
+  <article>
+    <h2>2　Choose what to include</h2>
+    <div id="options">
+      <label
+        ><input type="checkbox" id="inventory" checked /> Mod metadata,
+        dependencies and order</label
+      >
+      <label
+        ><input type="checkbox" id="analysis" checked /> Fresh ModScope
+        findings</label
+      >
+      <label
+        ><input type="checkbox" id="hashes" checked /> Fingerprints and sampled
+        relative paths</label
+      >
+      <label
+        ><input type="checkbox" id="logs" checked /> Error categories, counts
+        and mod matches</label
+      >
+      <label
+        ><input type="checkbox" id="messages" /> Grouped log text (may contain
+        private data)</label
+      >
+      <label
+        ><input type="checkbox" id="activity" /> Recent ModScope activity across
+        games</label
+      >
+    </div>
+    <nav>
+      <select id="scenario" aria-label="Session">
+        <option>Investigating a problem</option>
+        <option>Known working</option>
+        <option>Reproduced failure</option>
+        <option>After a change</option></select
+      ><input
+        maxlength="550"
+        id="notes"
+        placeholder="Optional symptom or reproduction steps"
+        aria-label="Notes"
+      />
+    </nav>
+    <p>
+      Scans all installed mods. Options control export contents. A launcher list
+      may be stale. No saves, full logs or mod files are copied. Nothing is
+      uploaded.
+    </p>
+    <button class="primary" id="collect">Collect and preview</button>
+  </article>
+</form>
+<article id="review" hidden>
+  <h2>3　Review the exact ZIP contents</h2>
+  <p>
+    Check names, paths, notes and messages. Automatic redaction can miss
+    personal information. Change options and collect again to remove unwanted
+    details.
+  </p>
+  <pre id="ironResult"></pre>
+  <textarea readonly id="preview" aria-label="Diagnostic JSON"></textarea>
+  <nav>
+    <label><input type="checkbox" id="approve" /> I reviewed the contents</label
+    ><button class="primary" id="export" disabled>Save diagnostic ZIP</button>
+  </nav>
+</article>
+<footer>
+  <span role="status" id="status"></span
+  ><button hidden id="cancel">Cancel</button>
+</footer>
+<script src="renderer.js"></script>

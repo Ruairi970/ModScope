@@ -1,0 +1,296 @@
+// Synthetic UI acceptance test. Only OS file dialogs are redirected. All actions
+// use the real Electron window, the sandboxed renderer, IPC and production workers.
+const { _electron } = require("playwright-core"),
+  fs = require("node:fs"),
+  p = require("node:path"),
+  assert = require("node:assert/strict"),
+  f = require("./fixture")(),
+  shots = process.env.MODSCOPE_SHOTS || p.join(f.root, "screens"),
+  list = p.join(f.root, "list.txt"),
+  invalid = p.join(f.root, "invalid.txt"),
+  report = p.join(f.root, "report.json"),
+  config = p.join(f.user, "dlc_load.json"),
+  original = fs.readFileSync(config),
+  ids = [2, 1, 3];
+for (let id = 10; id < 157; id++) {
+  f.put(p.join(f.content, String(id), "descriptor.mod"), "name=Extra" + id);
+  ids.push(id);
+}
+f.put(list, ids.join("\n"));
+f.put(invalid, "3\n3\nUnknownProvider");
+let app, w;
+const errors = [];
+function click(a, i) {
+  return w
+    .locator('[data-a="' + a + '"]' + (i == null ? "" : '[data-i="' + i + '"]'))
+    .first()
+    .click();
+}
+async function visit(i) {
+  await click("nav", i);
+}
+async function dialogPath(path) {
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({ filePaths: [file] });
+    dialog.showSaveDialog = async () => ({ filePath: file });
+  }, path);
+}
+async function start(empty = false) {
+  app = await _electron.launch({
+    args: ["--no-sandbox", "--disable-gpu", process.env.TEST_APP || "."],
+    env: {
+      ...process.env,
+      HOME: f.root,
+      STEAM_PATH: empty ? "" : f.root,
+      MODSCOPE_DATA: p.join(f.root, empty ? "empty-state" : "state"),
+    },
+  });
+  w = await app.firstWindow();
+  w.setDefaultTimeout(9500);
+  w.on("pageerror", (e) => errors.push(e.message));
+  if (empty) return w.getByText("Find your games").waitFor();
+  await w.locator("#game").waitFor();
+  assert.match(await w.locator("#game").innerText(), /Test Kingdom/);
+}
+async function snap(name, width = 1366, height = 768) {
+  await app.evaluate(
+    ({ BrowserWindow }, [width, height]) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(width, height),
+    [width, height],
+  );
+  await w.waitForFunction(
+    ([a, b]) => innerWidth === a && innerHeight === b,
+    [width, height],
+  );
+  await w.screenshot({ path: p.join(shots, name + ".png") });
+  assert.ok(
+    await w.evaluate(
+      () =>
+        document.body.scrollWidth <= innerWidth &&
+        document.querySelector("section").scrollWidth <=
+          document.querySelector("section").clientWidth + 1,
+    ),
+    "Horizontal overflow " + name,
+  );
+}
+async function scan(a) {
+  await click(a);
+  await w.locator("footer").filter({ hasText: "reused" }).waitFor();
+}
+(async () => {
+  fs.mkdirSync(shots, { recursive: true });
+  console.log("Synthetic workspace", f.root, "screenshots", shots);
+  try {
+    await start(true);
+    // Optional metadata and broken paths should never block manual analysis.
+    const manual = p.join(f.root, "Manual");
+    fs.mkdirSync(p.join(manual, "mods"), { recursive: true });
+    await dialogPath(manual);
+    await click("manual");
+    await w.locator("#appid").fill("not a number");
+    await click("add");
+    await w
+      .locator("dialog")
+      .getByText(/numeric Steam ID/)
+      .waitFor();
+    await w.locator("#appid").fill("");
+    await click("add");
+    await w.getByText(/Run a quick scan/).waitFor();
+    await scan("scan");
+    await w.getByText("No installed mods detected").waitFor();
+    const unreadableLog = p.join(f.root, "bad.log");
+    f.put(unreadableLog, Buffer.from("bad\0binary"));
+    await visit(6);
+    await dialogPath(unreadableLog);
+    await click("log");
+    await w.getByText(/appears binary/).waitFor();
+    f.put(p.join(manual, "mods", "Broken", "item.json"), "{");
+    await visit(0);
+    await scan("full");
+    await w.getByText(/Partial coverage/).waitFor();
+    await app.close();
+    await start();
+    await w.evaluate(() => {
+      window.scanStatus = [];
+      const footer = document.querySelector("footer");
+      new MutationObserver(() =>
+        window.scanStatus.push(footer.textContent),
+      ).observe(footer, { childList: true, subtree: true });
+    });
+    await scan("scan");
+    await w.getByText("Analysis coverage").waitFor();
+    assert.ok(
+      await w.evaluate(() =>
+        window.scanStatus.some(
+          (t) => t.includes("files") && t.includes("Cancel"),
+        ),
+      ),
+      "No progress observed",
+    );
+    for (let i = 0; i < 12; i++) await visit(i);
+    await visit(2);
+    await click("next");
+    await click("prev");
+    await click("mod");
+    await click("close");
+    await visit(4);
+    await dialogPath(invalid);
+    await click("loadList");
+    await click("readList");
+    await w.getByText(/Resolve these entries/).waitFor();
+    assert.equal(await w.locator('[data-a="confirmList"]').count(), 0);
+    await click("close");
+    await dialogPath(list);
+    await click("loadList");
+    await click("readList");
+    await w.getByText(/Enable these 150 mods/).waitFor();
+    await scan("confirmList");
+    await w.locator('[data-a="undoList"]').waitFor();
+    assert.equal(await w.locator(".on:checked").count(), 150);
+    await click("suggest");
+    await w.getByText("Suggested order preview").waitFor();
+    assert.match(
+      await w.locator("dialog tbody tr").first().innerText(),
+      /Kingdom 1/,
+    );
+    await click("close");
+    await visit(8);
+    await w.locator("#profile").fill("Stable session");
+    await click("capture");
+    await click("Working");
+    await w
+      .getByText(/Stable session.*Known working.*Selected/)
+      .first()
+      .waitFor();
+    await visit(3);
+    await click("graph");
+    await w.locator("#lookup").fill("Kingdom");
+    await click("close");
+    await w.locator("#search").fill("royal.101");
+    await w.locator("#category").selectOption({ label: "Definitions" });
+    await click("finding");
+    await w.getByText("Technical evidence").click();
+    await w.locator("dialog details[open] pre").waitFor();
+    assert.match(
+      await w.locator("dialog details pre").innerText(),
+      /royal.101/,
+    );
+    await w.locator("#label").selectOption({ label: "Investigating" });
+    await click("label");
+    await w
+      .locator("section")
+      .getByText(/Your label.*Investigating/)
+      .waitFor();
+    await w.locator("#category").selectOption({ label: "Files" });
+    await w.locator("#search").fill("common/a.txt");
+    await click("finding");
+    await click("diff");
+    await w.getByText("Text comparison").waitFor();
+    assert.match(await w.locator("dialog").innerText(), /test = 2/);
+    await click("close");
+    await visit(6);
+    await dialogPath(f.log);
+    await click("log");
+    await w.getByText(/2×/).waitFor();
+    await w.getByText("Possible associations").waitFor();
+    await w.locator("#symptom").fill("Crash after event");
+    await click("symptom");
+    await w.getByText(/These are leads/).waitFor();
+    assert.match(await w.locator("section").innerText(), /Kingdom 1/);
+    await snap("crash");
+    await visit(0);
+    await w.locator("footer").waitFor({ state: "hidden" });
+    await snap("dashboard");
+    await snap("dashboard-large", 1920, 1080);
+    // Change synthetic content in place. A reviewed finding must resurface.
+    f.put(
+      p.join(f.content, "3/events/3.txt"),
+      "royal.101 = { trait = absent_trait value = 350 }",
+    );
+    await scan("full");
+    await visit(3);
+    await w.locator("#search").fill("royal.101");
+    await w.locator('[data-a="finding"]').first().waitFor();
+    assert.doesNotMatch(
+      await w.locator("section").innerText(),
+      /Your label.*Investigating/,
+    );
+    await snap("changed");
+    await visit(8);
+    await click("Compare");
+    await w.getByText("Changes since Stable session").waitFor();
+    assert.match(
+      await w.locator("dialog pre").innerText(),
+      /Changed files.*Kingdom 3/,
+    );
+    await click("close");
+    await visit(9);
+    await w.getByText(/What changed since/).waitFor();
+    await visit(10);
+    await w.locator("#format").selectOption("1");
+    await dialogPath(report);
+    await click("report");
+    await w.getByText("Export saved.").waitFor();
+    const exported = JSON.parse(fs.readFileSync(report, "utf8"));
+    assert.equal(exported.profile, "Stable session");
+    assert.equal(exported.mods.filter((m) => m.enabled).length, 150);
+    assert.equal(exported.evidence[0][1], 2);
+    assert.ok(!JSON.stringify(exported).includes(f.root), "Leaked local path");
+    await visit(5);
+    await click("start");
+    await w.locator("#manualCheck").check();
+    await click("answer", 0);
+    await w.getByText(/Trials recorded 1/).waitFor();
+    const firstPid = app.process().pid;
+    await app.close();
+    await start();
+    assert.notEqual(app.process().pid, firstPid);
+    await w.getByText(/Profile Stable session/).waitFor();
+    await visit(4);
+    assert.equal(await w.locator(".on:checked").count(), 150);
+    await visit(5);
+    await w.getByText(/Trials recorded 1/).waitFor();
+    await visit(6);
+    await w.getByText(/2×/).waitFor();
+    assert.equal(await w.locator("#symptom").inputValue(), "Crash after event");
+    // Cancel a scan, then verify prior evidence.
+    for (let i = 0; i < 1600; i++)
+      f.put(p.join(f.content, "3", String(i) + ".dat"), Buffer.alloc(1024));
+    await visit(0);
+    const beforeCancellation = await w.locator("section").innerText();
+    await click("full");
+    await click("cancel");
+    await w
+      .locator("footer")
+      .filter({ hasText: /stopped/ })
+      .waitFor();
+    await w.getByText(/Profile Stable session/).waitFor();
+    assert.equal(await w.locator("section").innerText(), beforeCancellation);
+    assert.deepEqual(fs.readFileSync(config), original);
+    await require("./guided-ui")({
+      win: () => w,
+      click,
+      visit,
+      scan,
+      start,
+      close: () => app.close(),
+      snap,
+      f,
+      config,
+      original,
+      dialogPath,
+    });
+    assert.deepEqual(errors, []);
+    console.log(
+      "Desktop workflow passed including full process restart, cancellation and review invalidation",
+    );
+  } catch (e) {
+    if (w && !w.isClosed()) {
+      console.log((await w.locator("body").innerText()).slice(0, 2200), errors);
+      await w.screenshot({ path: p.join(shots, "failure.png") });
+    }
+    throw e;
+  } finally {
+    if (app) await app.close();
+  }
+})();

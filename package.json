@@ -1,0 +1,30 @@
+{
+  "name": "modscope",
+  "version": "0.3.0",
+  "main": "desktop.js",
+  "scripts": {
+    "test": "node tests/core.test.js && node tests/xcom.test.js && node tests/reliability.test.js && node tests/investigation.test.js && node tests/stage.js",
+    "start": "electron .",
+    "build": "node package.js",
+    "test:ui": "node tests/ui.js",
+    "bench": "node tests/bench.js",
+    "accuracy": "node tests/accuracy/run.js",
+    "performance": "node tests/performance.js",
+    "test:public": "node tests/public.js --fetch",
+    "check": "node tests/check.js",
+    "stage": "node tests/stage.js --report"
+  },
+  "dependencies": {
+    "csv-parse": "^7.0.3",
+    "diff": "^9.0.0",
+    "fast-xml-parser": "^5.12.1",
+    "semver": "^7.8.6",
+    "yaml": "^2.9.1",
+    "yauzl": "^3.4.0"
+  },
+  "devDependencies": {
+    "electron": "^41.10.7",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3"
+  }
+}

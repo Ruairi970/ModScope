@@ -1,0 +1,68 @@
+[
+  {
+    "mods": 10,
+    "files": 151,
+    "initialMs": 38,
+    "initialCpuPct": 109,
+    "hits": 151,
+    "peakMiB": 45,
+    "repeatMs": 8,
+    "repeatCpuPct": 116,
+    "hostTimerMaxDriftMs": 0
+  },
+  {
+    "mods": 50,
+    "files": 779,
+    "initialMs": 63,
+    "initialCpuPct": 120,
+    "hits": 779,
+    "peakMiB": 50,
+    "repeatMs": 20,
+    "repeatCpuPct": 126,
+    "hostTimerMaxDriftMs": 1
+  },
+  {
+    "mods": 100,
+    "files": 1562,
+    "initialMs": 146,
+    "initialCpuPct": 114,
+    "hits": 1562,
+    "peakMiB": 54,
+    "repeatMs": 48,
+    "repeatCpuPct": 141,
+    "hostTimerMaxDriftMs": 4
+  },
+  {
+    "mods": 250,
+    "files": 3919,
+    "initialMs": 186,
+    "initialCpuPct": 123,
+    "hits": 3919,
+    "peakMiB": 74,
+    "repeatMs": 116,
+    "repeatCpuPct": 170,
+    "hostTimerMaxDriftMs": 5
+  },
+  {
+    "mods": 500,
+    "files": 7842,
+    "initialMs": 378,
+    "initialCpuPct": 127,
+    "hits": 7842,
+    "peakMiB": 96,
+    "repeatMs": 165,
+    "repeatCpuPct": 143,
+    "hostTimerMaxDriftMs": 7
+  },
+  {
+    "mods": 1000,
+    "files": 15700,
+    "initialMs": 686,
+    "initialCpuPct": 116,
+    "hits": 15700,
+    "peakMiB": 149,
+    "repeatMs": 432,
+    "repeatCpuPct": 121,
+    "hostTimerMaxDriftMs": 7
+  }
+]

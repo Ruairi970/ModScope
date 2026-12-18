@@ -1,0 +1,148 @@
+
+> modscope@0.3.0 test
+> node tests/core.test.js && node tests/xcom.test.js && node tests/reliability.test.js && node tests/investigation.test.js && node tests/stage.js
+
+✔ multiple libraries, nested and malformed VDF (12.499385ms)
+✔ CK3 missing workshop, order, paths, semantic overlaps, replacement and weak references (24.446709ms)
+✔ cached and forced verification, snapshot diff, manual checklist reload (25.096972ms)
+✔ log grouping, attribution and streaming (219.101499ms)
+✔ corrupt metadata, malformed archive, duplicate IDs, missing requirement and cycle (18.398872ms)
+✔ reject contradictory rules (0.318188ms)
+✔ adapter 268500 (10.843685ms)
+✔ adapter 400750 (10.382283ms)
+✔ adapter 294100 (9.917707ms)
+✔ adapter 108600 (9.132395ms)
+✔ adapter 261550 (16.401112ms)
+✔ adapter 489830 (10.424703ms)
+✔ adapter 377160 (10.407565ms)
+✔ adapter 0 (6.201186ms)
+✔ XCOM base class collisions (10.507604ms)
+✔ RimWorld save metadata is read-only (2.828872ms)
+✔ delta restart 3 (1.334103ms)
+✔ delta restart 3,11 (0.962296ms)
+✔ delta restart 3,11,16 (2.617732ms)
+✔ delta restart 7,12 (1.163404ms)
+✔ multiple independent failures and binary (0.691892ms)
+✔ inconclusive retry, baseline failure, intermittent outcomes (0.345877ms)
+✔ interrupted worker scan leaves database reusable and launcher unchanged (222.448979ms)
+✔ bounded ZIP handling and traversal rejection (5.509755ms)
+✔ pairwise and regression finish with legal sets (0.826356ms)
+✔ deduplicated private backup, staging recovery and tamper detection (12.351668ms)
+✔ three way disjoint fields retain engine uncertainty (6.610858ms)
+✔ CK3 base trigger resolves while unknown effect stays weak (8.344093ms)
+✔ XCOM activation operations and multiword title attribution (7.804289ms)
+✔ permission and lock errors are surfaced without destroying data (14.126896ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 30
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 691.466775
+✔ Reconstructed AML grouped export takes DLCNames, not names, tags or workshop IDs (2.772671ms)
+✔ AML disabled descriptor preserves upstream identity without implying Workshop installation (17.894882ms)
+✔ Multiple XComMod descriptors are ambiguous (4.962598ms)
+✔ WOTC flag mismatch is directional and follows edition, not installation ownership (2.133767ms)
+✔ Cooperative additions to class and faction arrays and listeners differ from removals (2.148041ms)
+✔ Reconstructed documented XCOM textual equality compares struct formatting and leading zeroes (1.40372ms)
+✔ Loot table clear can discard another provider but does not have guaranteed precedence (0.716207ms)
+✔ Cooperative static indices and private config files do not share scalar slots (1.019615ms)
+✔ Active class override competition ignores case and inactive, unrelated providers (2.169053ms)
+✔ A mod withdrawing its own override cancels its claim (0.762616ms)
+✔ Reconstructed Highlander integration can supply a requirement and suppress an incompatibility (1.785116ms)
+✔ Highlander cross-mod metadata names a target, absent sections do not infect the declarer (0.573895ms)
+✔ Minimum versions are checked only against actual available version fields (1.696696ms)
+✔ Non-config examples and disabled class providers cannot trigger a live mismatch (1.105997ms)
+✔ Integrated scan resolves Highlander declarations and checks disabled dependencies (32.289442ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 84.381918
+✔ Reconstructed Workshop declarations for AGOT family and missing parents (49.796624ms)
+✔ Workshop statement applies to the two listed IDs, not their namesakes (15.274626ms)
+✔ Three providers, changed winner after order correction, disabled alternative (14.738384ms)
+✔ Suppressed base provider, log provenance, and a third restoring mod (37.98279ms)
+✔ CK3 title and character references stay in separate namespaces (13.383798ms)
+✔ CK3 1.20 explicit event priority separate from duplicate fallback (21.301269ms)
+✔ Plaintext CK3 save reports missing and disabled entries without changing bytes (4.383786ms)
+✔ RimWorld 1.5 uses highest compatible older default and ignores newer versions (22.136376ms)
+✔ RimWorld display name cannot satisfy a different package ID (13.23618ms)
+✔ Zomboid nested Workshop folder with an unavailable server configuration (10.484485ms)
+✔ Incomplete Workshop receipt and pending updates never prove subscription or activation (15.981481ms)
+✔ Pinned slot reserves room for its later prerequisite (11.184392ms)
+✔ Activation and case-sensitive changes invalidate snapshots while returning issues retain keys (15.94229ms)
+✔ Simulated two-mod interaction preserves essential conversion and required core (1.995721ms)
+✔ Log chronology, different sessions, severity and game mismatch suppression (16.265336ms)
+✔ No success spam or frequency-based promotion of graphical symptoms (17.374069ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 292.545481
+✔ CK3 scan to groups • patch parents, version constraint, loose winners and disabling (102.233555ms)
+✔ One verified requirement shared by submods • indirect references and changed log relevance (70.456083ms)
+✔ Manual checklist does not override live verification • reorder, content and build changes (26.663698ms)
+✔ Wrong answer rewind and pause preserve physical configuration, history and verification boundary (17.031585ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 226.722922
+PASS Framework and indirect dependants, independent and critical controls
+PASS Two plausible explanations for shared references
+PASS Documented patch and two disappearing conflicts
+PASS Patch before parent blocks tests
+PASS One culprit among 100 with direct, noisy, absent and misleading evidence
+PASS A and B fail together and pass independently
+PASS Passing superset with mitigating C
+PASS Independent failures
+PASS Essential conversion transitively preserves core
+PASS Wrong order, unexpected activation and unverified answers
+PASS Correction invalidates subsequent conclusion
+PASS Interrupted trial and resume after serialization
+PASS Workshop receipt update invalidates verification
+PASS Misleading reporting framework stays weak
+PASS Repeated warning cannot promote an association
+PASS Intermittent contradiction stays inconclusive
+PASS 500 mods with and without relevant evidence
+PASS References remaining after requirement disappears weaken hypothesis
+PASS Unable to reproduce
+PASS Intentional overrides stay inspectable
+# Stage 1A • measured synthetic checks
+
+Generated by npm run stage. All 20 scenario groups passed. Inputs are authored scan objects and deterministic simulated observations, including a deliberately intermittent sequence. The separate Electron workflow uses filesystem fixtures. No real gameplay validation.
+
+- Matching requirement roots 6/6 across the framework checks, including repeated log controls. Incorrect downstream links 0/84 (0%). Links measure plausible associations specified in the fixtures. They cannot measure actual causation.
+- Underlying finding indices retained 604/604 (100%). This measures reachability in the grouped model, without clicking every UI detail.
+- Exact expected suspect groups 10/10 scored reductions. Incorrect definitive outcomes 0 on this set. Intermittent and unreproduced controls separately asserted.
+- Invalid dependency or essential configurations 0/175. Unplanned duplicate trials 0/175. Deliberate confirmation, correction and repetition are outside the duplicate definition. These denominators include both Auto and comparison runs through the new engine.
+- Serialization recovery 1/1 dedicated interruption case. Each automated planner step also crossed a JSON round trip.
+
+## Single failure comparison
+
+Each row starts fully enabled. Count one switch per changed mod and one trial per recorded outcome, including baseline and intentional confirmation. The prior Binary implementation starts with a clean baseline, then full list, and stops without confirmation. Controlled Binary uses the new verification schedule and halves. All three run the same deterministic failure predicate on each row. Focus IDs are supplied clues, sometimes deliberately missing or wrong. This measures switches, not human minutes or evidence retrieval accuracy.
+
+| Mods | Culprit | Focus | Auto trials | Switches | Controlled binary trials | Switches | Prior binary trials | Switches |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 100 | 72 | 72 | 4 | 101 | 12 | 301 | 14 | 449 |
+| 100 | 72 | 71, 72, 73 | 6 | 105 | 12 | 301 | 14 | 449 |
+| 100 | 72 | none | 12 | 301 | 12 | 301 | 14 | 449 |
+| 100 | 72 | 10 | 13 | 301 | 12 | 301 | 14 | 449 |
+| 500 | 476 | 476 | 4 | 501 | 15 | 1765 | 16 | 2455 |
+| 500 | 476 | none | 15 | 1765 | 15 | 1765 | 16 | 2455 |
+| Total | | | 54 | 3074 | 78 | 4734 | 88 | 6706 |
+
+The difference depends on clue quality and baseline order. A wrong focus can add work. These deliberately chosen examples are not a population estimate. A passing superset is evidence of possible mitigation only. The patch example compares synthetic before and after findings with two disappearances. It does not execute a patch.
+
+

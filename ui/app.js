@@ -1,0 +1,2045 @@
+"use strict";
+const $ = (s) => document.querySelector(s),
+  call = api.call,
+  pick = () => call("pick", true),
+  file = () => call("pick", false);
+const pages = [
+  "Dashboard",
+  "Game Library",
+  "Mod Manager",
+  "Compatibility",
+  "Load Order",
+  "Stability Lab",
+  "Crash Diagnostics",
+  "Save Analysis",
+  "Profiles",
+  "History",
+  "Reports",
+  "Settings",
+  "Investigations",
+];
+const paths = [
+  "M3 3h7v8H3zM14 3h7v5h-7zM3 15h7v6H3zM14 12h7v9h-7z",
+  "M4 4v16M9 4v16M14 4l6 16",
+  "M3 6l9-4 9 4-9 5zM3 12l9 5 9-5M3 17l9 5 9-5",
+  "M12 2l8 4v6q0 6-8 10-8-4-8-10V6zM8 12l3 3 5-6",
+  "M4 5h10M4 12h8M4 19h6M18 5v14l-4-4m4 4 4-4",
+  "M8 3h8M10 3v7L3 21h18l-7-11V3M8 15h8",
+  "M2 13h5l3-9 4 16 3-7h5",
+  "M4 3h13l4 4v14H4zM8 3v6h8V3M8 20v-7h9v7",
+  "M3 5h7l3 3h8v12H3z",
+  "M3 11a9 9 0 1 1 3 8M3 5v6h6M12 7v6l4 2",
+  "M5 2h10l5 5v15H5zM9 11h7M9 16h7",
+  "M3 6h5m4 0h9M3 17h10m4 0h4M8 4h4v4H8zM13 15h4v4h-4z",
+];
+paths.push("M10 3a7 7 0 1 0 0 14a7 7 0 1 0 0 -14M15 15l6 6");
+const esc = (x) =>
+  String(x ?? "—")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+const btn = (name, a, i = "", cls = "") =>
+  `<button class="${cls}" data-a="${a}" data-i="${i}">${esc(name)}</button>`;
+const select = (id, opts, val) =>
+  `<select aria-label="${id}" id="${id}">${opts.map((x, i) => `<option value="${i}" ${i == val ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>`;
+const panel = (title, body) =>
+  `<div class="panel"><h2>${esc(title)}</h2>${body}</div>`;
+const row = (...a) =>
+    `<div class="row">${a
+      .filter((x) => x != null && x !== "")
+      .map((x) => (String(x).startsWith("<") ? x : "<span>" + x + "</span>"))
+      .join("")}</div>`,
+  pre = (x) =>
+    `<pre>${esc(typeof x === "string" ? x : JSON.stringify(x, null, 2))}</pre>`;
+const date = (t) => (t ? new Date(t).toLocaleString() : "Unknown"),
+  join = (a) => a.map(esc).join(", ") || "—",
+  dt = (m) => date(m.updated * 1000 || m.modified);
+const input = (id, label, v = "") =>
+  `<input id="${id}" placeholder="${label}" aria-label="${label}" value="${esc(v)}">`;
+const table = (headers, body) =>
+  `<div class="scroll"><table><thead><tr>${headers.map((x) => "<th>" + x + "</th>").join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+const tr = (cells, attr = "") =>
+  `<tr ${attr}>${cells.map((x) => "<td>" + x + "</td>").join("")}</tr>`;
+const dlg = $("dialog"),
+  main = $("section"),
+  foot = $("footer");
+function modal(title, body) {
+  dlg.innerHTML =
+    row('<h2 class="grow">' + esc(title) + "</h2>", btn("Close", "close")) +
+    body;
+  if (!dlg.open) dlg.showModal();
+  dlg.scrollTop = 0;
+}
+let timer,
+  busy = false;
+function toast(t) {
+  clearTimeout(timer);
+  foot.hidden = false;
+  foot.innerHTML = esc(t) + (busy ? btn("Cancel", "cancel") : "");
+  if (!busy) timer = setTimeout(() => (foot.hidden = true), 6000);
+}
+api.progress((x) =>
+  toast(
+    x.name +
+      " · " +
+      x.count.toLocaleString() +
+      (x.elapsed != null
+        ? " files · " + (x.elapsed / 1000).toFixed(1) + " s"
+        : ""),
+  ),
+);
+let db,
+  state = { games: [], roots: [], selected: 0 },
+  g,
+  s,
+  d,
+  page = 0,
+  offset = 0,
+  q = "",
+  filter = 0,
+  sort = 2,
+  reverse = false,
+  selected = new Set(),
+  detected = [],
+  watcher,
+  fmt = 0,
+  session = 0;
+const known = () => d.profiles.find((x) => x.working),
+  current = () => d.profiles.find((x) => x.id === d.active),
+  diag = () => d.sessions[session];
+function storage(key, value) {
+  return new Promise((resolve, reject) => {
+    let tx = db.transaction("data", value ? "readwrite" : "readonly"),
+      o = tx.objectStore("data"),
+      r = value ? o.put(value, key) : o.get(key);
+    tx.oncomplete = () => resolve(r.result);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+async function persist() {
+  // Store checklist and analysis together. Interrupted writes roll back both.
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction("data", "readwrite");
+    const data = tx.objectStore("data");
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error || Error("State write interrupted"));
+    try {
+      data.put(state, "settings");
+      if (g) data.put(d, g.dir);
+    } catch (error) {
+      tx.abort();
+      reject(error);
+    }
+  });
+}
+async function choose(i) {
+  clearInterval(watcher);
+  watcher = null;
+  session = 0;
+  selected.clear();
+  state.selected = i;
+  g = state.games[i];
+  d = (g && (await storage(g.dir))) || {
+    profiles: [],
+    history: [],
+    ignored: [],
+    sessions: [],
+  };
+  s = d.scan;
+  Guide.reopen();
+  detected = [];
+  await storage("settings", state);
+}
+async function job(op, arg = {}) {
+  busy = true;
+  main.setAttribute("aria-busy", "true");
+  toast(
+    {
+      scan: "Scanning installed files",
+      discover: "Reading local libraries",
+      diagnose: "Reading logs",
+      backup: "Verifying backup",
+      restore: "Verifying archive",
+    }[op] || "Working locally…",
+  );
+  try {
+    return await call(op, { g, ...arg });
+  } finally {
+    busy = false;
+    main.removeAttribute("aria-busy");
+    foot.hidden = true;
+  }
+}
+async function discover() {
+  let r = await job("discover", { path: state.roots });
+  state.errors = r.errors;
+  for (let x of r.games) {
+    let old = state.games.find((y) => y.dir === x.dir);
+    if (old) Object.assign(old, x);
+    else state.games.push(x);
+  }
+  await choose(state.selected);
+}
+async function scan(deep = false) {
+  let result;
+  try {
+    result = await job("scan", { deep });
+  } catch (e) {
+    state = (await storage("settings")) || state;
+    g = state.games[state.selected];
+    d = (await storage(g.dir)) || d;
+    s = d.scan;
+    throw e;
+  }
+  s = d.scan = result;
+  Guide.onScan();
+  d.history.unshift(snapshot(s));
+  d.history.length = Math.min(d.history.length, 40);
+  selected.clear();
+  controls = {};
+  offset = 0;
+  await persist();
+  render();
+  toast(
+    `${s.count} files · ${s.cached} hashes reused · ${(s.elapsed / 1000).toFixed(2)} s`,
+  );
+}
+function go(i) {
+  page = i;
+  q = "";
+  offset = filter = 0;
+  controls = {};
+  main.scrollTop = 0;
+  render();
+}
+function render() {
+  $("nav").innerHTML = pages
+    .map(
+      (x, i) =>
+        `<button class="${i === page ? "active" : ""}" data-a="nav" data-i="${i}"><svg viewBox="0 0 24 24"><path d="${paths[i]}"/></svg>${x}</button>`,
+    )
+    .join("");
+  $("header").innerHTML =
+    `<h1 class="grow">${pages[page]}</h1>` +
+    (g
+      ? select(
+          "game",
+          state.games.map((x) => x.name),
+          state.selected,
+        ) +
+        btn("Quick scan", "scan", "", "primary") +
+        btn("Full scan", "full")
+      : "");
+  if (page === 1 || !g) {
+    main.innerHTML =
+      panel(
+        "Find your games",
+        "<p>Choose a Steam root or a library containing steamapps. For a manual game, select the game installation first, then add the folder containing its mods.</p>" +
+          row(
+            btn("Discover Steam", "discover"),
+            btn("Add library", "library"),
+            btn("Add game", "manual", "", "primary"),
+          ) +
+          join(state.errors || []),
+      ) +
+      state.games
+        .map((x, i) =>
+          panel(
+            x.name,
+            row(
+              '<span class="grow">' + esc(x.dir) + "</span>",
+              btn("Select", "choose", i),
+              btn("Add mod folder", "extra", i),
+            ) +
+              "Steam " +
+              esc(x.id) +
+              " · Build " +
+              esc(x.build) +
+              (x.missing ? " · Installation missing" : "") +
+              (x.extra?.length ? pre(x.extra) : ""),
+          ),
+        )
+        .join("");
+    return;
+  }
+  if (page !== 11 && !s) {
+    main.innerHTML = panel(
+      g.name,
+      "<p>Run a quick scan to index installed mods and check dependencies. If mods live elsewhere, add their parent folder first. Scans leave game files untouched.</p>" +
+        row(
+          btn("Add mod folder", "extra", state.selected),
+          btn("Configure paths", "nav", 11),
+          btn("Scan now", "scan", "", "primary"),
+        ),
+    );
+    return;
+  }
+  main.innerHTML = [
+    dashboard,
+    null,
+    manager,
+    () =>
+      row(
+        btn(
+          "Group and investigate",
+          Guide.currentCase() ? "guide-return" : "guide-new",
+        ),
+      ) + compat(),
+    order,
+    () => Guide.lab() + (Guide.currentCase() ? "" : lab()),
+    () =>
+      row(
+        btn(
+          "Investigate a problem",
+          Guide.currentCase() ? "guide-return" : "guide-new",
+        ),
+      ) + crash(),
+    saves,
+    profiles,
+    () => historyView() + Guide.history(),
+    reports,
+    settings,
+    Guide.view,
+  ][page]();
+}
+
+const labels = [
+  "Open",
+  "Investigating",
+  "Confirmed conflict",
+  "Expected behaviour",
+  "False positive",
+  "Resolved",
+  "Ignore for this configuration",
+];
+const names = (ids) => ids.map((i) => s.mods[i]?.name);
+function status(f) {
+  return d.reviews?.[f.id] ?? (d.ignored.includes(f.id) ? 6 : 0);
+}
+const openIssues = () => s.findings.filter((f) => status(f) <= 2);
+const medium = (x) => (x === "Moderate" ? "Medium" : x);
+const confidence = (x) =>
+  ({ Weak: "Low", Strong: "High" })[x] || x || "Unknown";
+function finding(f) {
+  const state = status(f);
+  return (
+    '<div class="item">' +
+    row(
+      '<span class="' +
+        esc(f.severity) +
+        '">' +
+        esc(medium(f.severity)) +
+        "</span>",
+      "<small>" + esc(confidence(f.strength)) + " confidence</small>",
+      btn("Evidence", "finding", s.findings.indexOf(f), "compact"),
+    ) +
+    "<h3>" +
+    esc(f.title) +
+    "</h3><small>" +
+    join(names(f.ids)) +
+    (f.file ? " · " + esc(f.file) : "") +
+    "</small><div>" +
+    esc(f.action) +
+    "</div>" +
+    (state ? "<b>Your label · " + esc(labels[state]) + "</b>" : "") +
+    "</div>"
+  );
+}
+function changeList(list, max = 80) {
+  return list.length
+    ? "<ul>" +
+        list
+          .slice(0, max)
+          .map((x) => "<li>" + esc(x) + "</li>")
+          .join("") +
+        "</ul>" +
+        (list.length > max
+          ? "<details><summary>Show " +
+            (list.length - max) +
+            " more</summary>" +
+            pre(list.slice(max).join("\n")) +
+            "</details>"
+          : "")
+    : "<p>No recorded differences.</p>";
+}
+function dashboard() {
+  const a = openIssues(),
+    alerts = a.filter((x) => x.severity !== "Informational"),
+    t = s.stats || {};
+  const installed = t.installed ?? s.mods.filter((x) => !x.missing).length,
+    active = t.active ?? s.mods.filter((x) => x.enabled).length;
+  const unknown = t.unknown ?? s.mods.filter((x) => x.enabled == null).length;
+  let metrics = [
+    ["Installed", installed],
+    ["Active", unknown && !active ? "Unknown" : active],
+    ["Confirmed issues", t.confirmed],
+    ["Potential issues", t.potential],
+    ["Expected overrides", t.expected],
+  ];
+  let title = row(
+    '<h2 class="grow">' + esc(g.name) + "</h2>",
+    g.id ? btn("Launch via Steam", "launch") : "",
+    btn(
+      Guide.currentCase() ? "Resume investigation" : "Investigate a problem",
+      Guide.currentCase() ? "guide-return" : "guide-new",
+      "",
+      "primary",
+    ),
+  );
+  const profile = esc(
+    current()?.name ||
+      (Array.isArray(g.order) ? "Manual checklist" : "Live scan"),
+  );
+  return (
+    title +
+    "<p>Build " +
+    esc(s.build) +
+    " · Version " +
+    esc(s.version) +
+    " · Profile " +
+    profile +
+    " · Scanned " +
+    date(s.time) +
+    "</p>" +
+    (g.missing
+      ? '<p class="High">The game installation is unavailable. Connect its drive or select the current installation.</p>'
+      : "") +
+    (!s.stats
+      ? '<p class="Moderate">Older scan. Rescan to refresh diagnostics and coverage.</p>'
+      : "") +
+    (!installed
+      ? panel(
+          "No installed mods detected",
+          "<p>Check the parent folder that contains your mods. Rescan after adding another location.</p>" +
+            btn("Add mod folder", "extra", state.selected),
+        )
+      : "") +
+    '<div class="grid">' +
+    metrics
+      .map(
+        ([k, v]) =>
+          '<div class="panel">' +
+          esc(k) +
+          '<span class="metric">' +
+          esc(v) +
+          "</span></div>",
+      )
+      .join("") +
+    "</div>" +
+    panel(
+      "Analysis coverage",
+      "<p>" +
+        esc(s.coverage) +
+        "</p>" +
+        row(
+          esc(s.count.toLocaleString()) + " files",
+          esc(t.parsed) + " metadata parsed",
+          esc(t.partial) + " partial",
+          installed -
+            (t.parsed || 0) -
+            (t.partial || 0) +
+            " without verified metadata",
+          esc(unknown) + " activation unknown",
+          esc(t.missing) + " missing dependencies",
+        ) +
+        (s.errors.length || s.omitted
+          ? '<details><summary class="Moderate">Partial coverage · ' +
+            s.errors.length +
+            " warnings · " +
+            s.omitted +
+            " findings omitted</summary>" +
+            pre(s.errors) +
+            "</details>"
+          : "") +
+        row(
+          btn("Confirm enabled set", "nav", 4),
+          btn("Review findings", "nav", 3),
+          btn("Stability Lab", "nav", 5),
+        ) +
+        "<details><summary>Capabilities and limitations</summary><p>Counts include findings you have labelled. A clean scan cannot establish stability.</p>" +
+        Object.entries(s.capabilities || {})
+          .map(
+            ([k, v]) =>
+              '<div class="item"><b>' + esc(k) + "</b> · " + esc(v) + "</div>",
+          )
+          .join("") +
+        "</details>",
+    ) +
+    '<div class="split">' +
+    panel(
+      "Recommended reviews",
+      (unknown
+        ? "<p>Confirm activation in Load Order before testing.</p>"
+        : "") +
+        (alerts.slice(0, 5).map(finding).join("") ||
+          "<p>No open warnings in scanned data. Reproduce the symptom in a duplicate playset.</p>"),
+    ) +
+    "<div>" +
+    panel(
+      "Recent changes",
+      row(btn("Compare snapshots", "nav", 9)) +
+        (d.history[1]
+          ? changeList(changes(d.history[1], s), 5)
+          : "<p>This is the first retained scan.</p>"),
+    ) +
+    panel(
+      "Observed stability",
+      d.lab
+        ? esc(d.lab.done || "In progress") +
+            " · " +
+            d.lab.history.length +
+            " trials"
+        : d.trials?.length
+          ? esc(d.trials[0].done || "Archived")
+          : "No trials recorded.",
+    ) +
+    "</div></div>"
+  );
+}
+const filters = [
+  "All mods",
+  "Enabled",
+  "Disabled",
+  "Unknown state",
+  "Dependencies",
+  "Overlaps",
+  "Workshop",
+  "Local",
+  "Duplicates",
+  "Version",
+  "Crash mentions",
+  "Modified in 7 days",
+  "Missing folders",
+  "Partial or incomplete",
+];
+function pager(n) {
+  return row(
+    offset ? btn("Previous", "prev") : "",
+    `${n ? offset + 1 : 0}–${Math.min(n, offset + 80)} of ${n}`,
+    offset + 80 < n ? btn("Next", "next") : "",
+  );
+}
+function manager() {
+  let by = s.mods.map(() => new Set()),
+    counts = s.mods.map(() => 0);
+  for (let f of s.findings)
+    for (let i of f.ids) {
+      by[i].add(f.category);
+      if (["Files", "Definitions"].includes(f.category)) counts[i]++;
+    }
+  let rows = s.mods
+    .map((m, i) => ({
+      i,
+      m,
+      c: [
+        m.enabled == null ? "?" : m.enabled ? "On" : "Off",
+        m.pos,
+        m.name,
+        m.version,
+        m.requires.length,
+        counts[i],
+        m.updated * 1000 || m.modified,
+        (m.workshop ? "Workshop" : "Local") +
+          " · " +
+          (m.status || (m.missing ? "Missing" : "Installed")),
+      ],
+    }))
+    .filter(
+      ({ m, i }) =>
+        m.alias.some((x) => x.includes(q.toLowerCase())) &&
+        [
+          true,
+          m.enabled,
+          m.enabled === false,
+          m.enabled == null,
+          by[i].has("Dependency"),
+          counts[i],
+          m.workshop,
+          !m.workshop,
+          by[i].has("Duplicate"),
+          by[i].has("Version"),
+          diag()?.rank.some((x) => x.name === m.name),
+          Date.now() - m.modified < 604800000,
+          m.missing,
+          m.metadataState === "Invalid" ||
+            /partial|incomplete|empty|unsupported/i.test(m.status),
+        ][filter],
+    );
+  rows.sort(
+    (a, b) =>
+      String(a.c[sort] ?? "").localeCompare(
+        String(b.c[sort] ?? ""),
+        undefined,
+        { numeric: true },
+      ) * (reverse ? -1 : 1),
+  );
+  return (
+    row(
+      input("search", "Search name, ID, path", q),
+      select("filter", filters, filter),
+      btn("Inspect selected (" + selected.size + ")", "multi"),
+    ) +
+    pager(rows.length) +
+    table(
+      [
+        "",
+        ...[
+          "State",
+          "#",
+          "Mod",
+          "Version",
+          "Needs",
+          "Overlaps",
+          "Updated / modified",
+          "Source",
+        ].map((x, i) => btn(x, "sort", i, "compact")),
+      ],
+      rows
+        .slice(offset, offset + 80)
+        .map(({ i, c, m }) =>
+          tr([
+            `<input type="checkbox" data-check="${i}" aria-label="Select" ${selected.has(i) ? "checked" : ""}>`,
+            ...c.map((x, n) =>
+              n === 2 ? btn(x, "mod", i, "compact") : n === 6 ? dt(m) : esc(x),
+            ),
+          ]),
+        )
+        .join(""),
+    )
+  );
+}
+
+let controls = {};
+function compat() {
+  let prev = d.history[1]?.issues,
+    existing = new Set(prev?.map((x) => x.key));
+  const ext = (f) => f.file?.split(".").pop()?.toLowerCase();
+  const choices = {
+    filter: [
+      "Open reviews",
+      "All findings",
+      "Expected overrides",
+      "New since last scan",
+      "Unsupported or uncertain",
+      ...labels,
+    ],
+    severity: [
+      "Any severity",
+      "Critical",
+      "High",
+      "Medium",
+      "Low",
+      "Informational",
+    ],
+    confidence: [
+      "Any confidence",
+      "Confirmed",
+      "High",
+      "Moderate",
+      "Low",
+      "Unknown",
+    ],
+    category: ["All types", ...new Set(s.findings.map((x) => x.category))],
+    extension: [
+      "Any extension",
+      ...new Set(s.findings.map(ext).filter((x) => x && /^\w{1,10}$/.test(x))),
+    ],
+  };
+  const rows = s.findings.filter((f) => {
+    let id = controls.filter || 0;
+    if (
+      ![
+        status(f) <= 2,
+        true,
+        f.expected,
+        prev && f.severity !== "Informational" && !existing.has(f.key),
+        f.strength === "Unknown" ||
+          /unsupported|unknown|unavailable/i.test(f.scope + " " + f.title),
+      ][id] &&
+      status(f) !== id - 5
+    )
+      return false;
+    for (let [k, v] of Object.entries({
+      severity: medium(f.severity),
+      confidence: confidence(f.strength),
+      category: f.category,
+      extension: ext(f),
+    }))
+      if (controls[k] && choices[k][controls[k]] !== v) return false;
+    return (
+      !q ||
+      [
+        f.title,
+        f.rule,
+        f.file,
+        ...names(f.ids),
+        ...f.ids.map((i) => s.mods[i].id),
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(q.toLowerCase())
+    );
+  });
+  if (offset >= rows.length) offset = 0;
+  return (
+    row(
+      input("search", "Search mod, key, file", q),
+      btn("Conflict pairs", "pairs"),
+      btn("Graph", "graph"),
+      btn("Dependency edges", "nav", 4),
+    ) +
+    row(
+      ...Object.entries(choices).map(([k, v]) =>
+        select(k, v, controls[k] || 0),
+      ),
+    ) +
+    pager(rows.length) +
+    panel(
+      "Evidence and next steps",
+      rows
+        .slice(offset, offset + 80)
+        .map(finding)
+        .join("") ||
+        (controls.filter === 3 && !prev
+          ? "A second scan is needed to compare findings."
+          : "No matching findings."),
+    )
+  );
+}
+function order() {
+  return (
+    panel(
+      "Launcher checklist",
+      "<p>Check enabled mods in their current order. Save to ModScope for guided tests. This never edits the game. Pins constrain the suggested positions.</p>" +
+        row(
+          btn("Import mod list", "loadList"),
+          d.before ? btn("Undo checklist change", "undoList") : "",
+          btn("Select all", "all"),
+          btn("Clear", "none"),
+          btn("Save & rescan", "enabled", "", "primary"),
+          btn("Suggested order", "suggest"),
+        ) +
+        table(
+          ["Enabled", "Pin", "Position", "Name", "Required providers"],
+          s.mods
+            .map((m, i) =>
+              tr([
+                `<input type="checkbox" class="on" aria-label="Enable ${esc(m.name)}" ${m.enabled ? "checked" : ""}>`,
+                `<input type="checkbox" class="pin" aria-label="Pin ${esc(m.name)}" ${g.pins?.includes(m.path) ? "checked" : ""}>`,
+                `<input class="position" type="number" min="1" aria-label="Position ${esc(m.name)}" value="${i + 1}">`,
+                esc(m.name) +
+                  "<br><small>" +
+                  esc(m.id) +
+                  (m.enabled == null ? " · Activation unknown" : "") +
+                  (m.missing ? " · Missing" : "") +
+                  "</small>",
+                join(m.requires),
+              ]),
+            )
+            .join(""),
+        ),
+    ) +
+    panel(
+      "Dependency edges",
+      s.order.edges
+        .map(
+          (x) =>
+            esc(s.mods[x.from].name) +
+            " → " +
+            esc(s.mods[x.to].name) +
+            " · " +
+            esc(x.type),
+        )
+        .join("<br>") || "None identified.",
+    )
+  );
+}
+
+const modes = ["Delta", "Binary", "Baseline", "Pairs", "Regression", "Repeat"];
+function lab() {
+  let l = d.lab;
+  let setup = panel(
+    "Classic manual trials",
+    "<p>Removing content may invalidate a save. First confirm the enabled set in Load Order. Duplicate your launcher playset for testing. Use copies of saves with cloud sync isolated. Report only the same symptom as a failure.</p>" +
+      row(
+        select("mode", modes, 0),
+        input("objective", "Reproduction steps", d.symptom || ""),
+        btn("Start manual trials", "start"),
+      ) +
+      "<details><summary>Keep essential mods enabled in every trial</summary><p>Select frameworks or a conversion needed for the save. Their requirements are included automatically, including in the baseline.</p>" +
+      s.mods
+        .map((m, i) =>
+          m.enabled
+            ? '<label><input class="essential" type="checkbox" value="' +
+              i +
+              '" ' +
+              (m.builtin ? "checked" : "") +
+              "> " +
+              esc(m.name) +
+              "</label>"
+            : "",
+        )
+        .join("") +
+      "</details>",
+  );
+  if (!l) return setup + symptomPanel();
+  const delta = Trials.diff(
+    { ...l, all: l.original },
+    l.history.at(-1)?.ids || l.original,
+    l.next,
+  );
+  let list = (ids) => ids.map((x) => l.names[x]),
+    stale =
+      (l.stateKey && l.stateKey !== investigationKey(s)) ||
+      l.paths.some(
+        (p, i) =>
+          s.mods[i]?.path !== p || l.fingerprints[i] !== s.mods[i]?.digest,
+      ) ||
+      s.mods.length !== l.paths.length;
+  return (
+    panel(
+      l.mode + " • " + l.objective,
+      row(
+        "Original " + l.original.length,
+        "Candidates " + (l.current.length - (l.base?.length || 0)),
+        "Essential " + (l.base?.length || 0),
+        "Trials recorded " + l.history.length,
+        l.queue.length + " queued in round",
+      ) +
+        (l.done
+          ? "<b>" + esc(l.done) + "</b>" + pre(list(l.current))
+          : stale
+            ? "<p>Inventory changed. Finish and restart with current files.</p>"
+            : "<p>" +
+              esc(l.reason) +
+              " Enable only these mods in a duplicate launcher profile. Leave the original intact.</p>" +
+              pre({
+                enable: list(delta.on),
+                disable: list(delta.off),
+                unchanged: delta.keep.length + delta.disabled.length,
+              }) +
+              "<details><summary>Full target</summary>" +
+              pre(list(l.next).join("\n") || "No mods") +
+              "</details>" +
+              row(
+                g.id ? btn("Launch game", "launch") : "",
+                btn("Check logs", "nav", 6),
+                btn(l.paused ? "Resume" : "Pause", "pause"),
+                btn("End investigation", "end"),
+              ) +
+              (l.paused
+                ? "Paused"
+                : '<label><input type="checkbox" id="manualCheck"> I confirmed this list and order in the launcher</label>' +
+                  input("note", "Observation") +
+                  row(
+                    ...[
+                      "Pass",
+                      "Fail",
+                      "Inconclusive",
+                      "Timed out",
+                      "Invalid configuration",
+                      "Cancelled",
+                    ].map((x, i) => btn(x, "answer", i)),
+                  ))) +
+        row(
+          btn("Original checklist", "original"),
+          btn("Archive & finish", "archiveLab"),
+        ),
+    ) +
+    panel(
+      "Trial history",
+      l.history
+        .slice()
+        .reverse()
+        .map(
+          (x) =>
+            `<details><summary>${date(x.time)} · ${x.result} · ${esc(x.note)}</summary>${pre(list(x.ids))}</details>`,
+        )
+        .join(""),
+    )
+  );
+}
+
+function symptomPanel() {
+  let reason =
+    d.symptom && typeof troubleshoot === "function"
+      ? troubleshoot(s, diag(), known(), d.symptom)
+      : [];
+  return panel(
+    "What went wrong?",
+    "<p>Describe the failure and when it occurred. Examples include a black map, infinite loading, a crash on a specific date or missing abilities after an update.</p>" +
+      row(
+        input("symptom", "Symptom or event", d.symptom || ""),
+        btn("Review possible causes", "symptom"),
+      ) +
+      (d.symptom
+        ? "<p>These are leads to verify in a separate playset. A change or log mention alone cannot identify a cause.</p>" +
+          (reason
+            .slice(0, 15)
+            .map(
+              (x) =>
+                '<div class="item"><b>' +
+                esc(x.name) +
+                "</b><p>" +
+                join(x.reasons) +
+                "</p>" +
+                esc(x.action) +
+                "</div>",
+            )
+            .join("") ||
+            "No matching evidence. Compare a working snapshot and collect a fresh log.")
+        : ""),
+  );
+}
+function crash() {
+  let a = diag(),
+    rows =
+      a?.groups.filter((x) => x.key.toLowerCase().includes(q.toLowerCase())) ||
+      [];
+  return (
+    panel(
+      "Local log analysis",
+      "<p>Drop a diagnostic file here or select a log folder. Monitoring checks the configured folders for changes every 5 seconds. Logs stay on this device.</p>" +
+        row(
+          btn("Open log", "log"),
+          btn("Import directory", "logdir"),
+          btn("Find recent", "recent"),
+          btn(watcher ? "Stop monitoring" : "Monitor", "watch"),
+          btn("Isolate mods", "nav", 5),
+        ) +
+        (detected.length
+          ? row(
+              select(
+                "detected",
+                detected.map((x) => date(x.time) + " " + x.file),
+                0,
+              ),
+              btn("Analyse selected", "detected"),
+            )
+          : s.logs.length
+            ? join(s.logs)
+            : "<p>No log location detected. Open a log or add a folder in Settings and rescan.</p>"),
+    ) +
+    symptomPanel() +
+    (a
+      ? row(
+          select(
+            "session",
+            d.sessions.map((x) => date(x.time) + " • " + x.lines + " lines"),
+            session,
+          ),
+          btn("Compare older session", "compareLogs"),
+        ) +
+        panel(
+          "Possible associations",
+          "<p>Ordered by the strongest association. A file owner or reporting mod may only be affected by the underlying problem. Repetition does not strengthen a match.</p>" +
+            (a.time < s.time
+              ? '<p class="Moderate">This log was analysed before your latest scan. Reimport it to refresh ownership.</p>'
+              : "") +
+            (a.sessions?.length
+              ? "<details><summary>Detected sessions</summary>" +
+                pre(a.sessions) +
+                "</details>"
+              : "") +
+            (a.rank
+              .slice(0, 15)
+              .map(
+                (x) =>
+                  '<div class="item"><b>' +
+                  esc(x.name) +
+                  "</b> · " +
+                  esc(confidence(x.strength)) +
+                  " confidence · " +
+                  esc(x.activation || "Unknown activation") +
+                  "<br>" +
+                  join(x.roles || []) +
+                  " · " +
+                  join(x.tokens.slice(0, 12)) +
+                  "</div>",
+              )
+              .join("") || "Cause unknown. No indexed terms matched.") +
+            (a.truncated
+              ? '<p class="Moderate">Log analysis truncated. Inspect the source report.</p>'
+              : "") +
+            (a.errors.length ? pre(a.errors) : "") +
+            "Omitted lines beyond group limit: " +
+            a.dropped,
+        ) +
+        row(input("search", "Search diagnostic messages", q)) +
+        pager(rows.length) +
+        rows
+          .slice(offset, offset + 80)
+          .map(
+            (x) =>
+              "<details><summary>" +
+              x.count +
+              "× &nbsp; " +
+              esc(x.key) +
+              "</summary><p>" +
+              esc(x.category) +
+              " · " +
+              esc(medium(x.severity)) +
+              " · " +
+              esc(confidence(x.strength)) +
+              " confidence</p>" +
+              esc(x.action || "Verify in a duplicate playset.") +
+              pre({
+                first: x.first,
+                last: x.last,
+                matches:
+                  x.matches || x.evidence.map(([i, t]) => [a.names[i], t]),
+                stack: x.stack,
+                context: x.context,
+              }) +
+              "</details>",
+          )
+          .join("")
+      : "")
+  );
+}
+function saves() {
+  return panel(
+    "Save compatibility",
+    "<p>Removing persistent items, map changes, classes or scripts can damage a campaign. Use a separate copy and check Steam Cloud before testing. ModScope never writes saves.</p>" +
+      (["294100", "1158310"].includes(g.id)
+        ? btn(
+            g.id === "294100"
+              ? "Inspect XML save"
+              : "Inspect plaintext CK3 save",
+            "save",
+          )
+        : "Metadata reading unavailable for this adapter. Compare the associated profile instead.") +
+      row(btn("Compare profiles", "nav", 8)),
+  );
+}
+function profiles() {
+  return (
+    panel(
+      "Metadata snapshots",
+      "<p>Snapshots record fingerprints and load lists. Restore loads a ModScope checklist only. Original files, versions and launcher settings must be restored separately.</p>" +
+        row(
+          input("profile", "Profile name"),
+          btn("Capture", "capture", "", "primary"),
+          btn("Import JSON", "importProfile"),
+          btn("Back up installed files", "backup"),
+          btn("Recover archive", "recover"),
+        ),
+    ) +
+    d.profiles
+      .map((x, i) =>
+        panel(
+          x.name +
+            (x.working ? " · Known working" : "") +
+            (x.id === d.active ? " · Selected" : ""),
+          date(x.time) +
+            " · " +
+            x.mods.length +
+            " entries · " +
+            esc(x.notes || "") +
+            row(
+              ...[
+                "Edit",
+                "Working",
+                "Compare",
+                "Restore",
+                "Duplicate",
+                "Export",
+                "Delete",
+              ].map((k) => btn(k, k, i, "compact")),
+            ),
+        ),
+      )
+      .join("")
+  );
+}
+function historyView() {
+  return (
+    panel(
+      "What changed since my game last worked?",
+      known()
+        ? "<p>" +
+            esc(known().name) +
+            " · " +
+            date(known().time) +
+            " · A change alone cannot establish the cause.</p>" +
+            changeList(changes(known(), s))
+        : "<p>Mark a successful snapshot as Working in Profiles.</p>" +
+            btn("Open profiles", "nav", 8),
+    ) +
+    panel(
+      "Returning issues",
+      typeof returned === "function" && d.history.length > 2
+        ? changeList(returned(s, d.history))
+        : "At least three scans are needed to identify returning issues.",
+    ) +
+    panel(
+      "Scan timeline",
+      d.history
+        .map(
+          (x, i) =>
+            `<details><summary>${date(x.time)} · ${x.mods.length} mods · Build ${esc(x.build)}</summary>${pre(i === d.history.length - 1 ? "First retained snapshot" : changes(d.history[i + 1], x))}</details>`,
+        )
+        .join(""),
+    ) +
+    panel("Archived investigations", pre(d.trials || []))
+  );
+}
+const formats = ["Plain text", "JSON", "Markdown", "HTML", "Forum summary"];
+function report() {
+  let r = {
+    game: g.name,
+    investigation: Guide.summary(),
+    build: s.build,
+    version: s.version,
+    profile: current()?.name,
+    coverage: s.coverage,
+    limitations:
+      "Installed overlaps include inactive mods. Attribution is correlation. No launcher writes.",
+    warnings: s.errors.length,
+    omitted: s.omitted,
+    changed: changes(known(), s),
+    mods: s.mods.map(
+      ({ name, id, workshop, version, enabled, pos, requires }) => ({
+        name,
+        id,
+        workshop,
+        version,
+        enabled,
+        pos,
+        requires,
+      }),
+    ),
+    findings: openIssues().map((f) => [
+      f.id,
+      f.severity,
+      f.strength,
+      f.title,
+      names(f.ids),
+      f.action,
+      f.rule,
+      f.consequence,
+      labels[status(f)],
+    ]),
+    associations: diag()?.rank.map(({ name, roles, strength, activation }) => ({
+      name,
+      roles,
+      strength,
+      activation,
+    })),
+    analysis: s.stats,
+    capabilities: s.capabilities,
+    evidence: diag()
+      ?.groups.slice(0, 100)
+      .map((x) => [x.category, x.count, x.first.line]),
+    tests: d.lab?.history.map((x) => [
+      x.result,
+      x.ids.map((i) => d.lab.names[i]),
+    ]),
+  };
+  const clean = (str) =>
+    str
+      .replace(
+        /(?:[A-Za-z]:[\\/]|\/(?:home|Users|mnt|media|tmp|workspace)\/|\\\\)[^"\n]*/gi,
+        "[path]",
+      )
+      .replace(/[\w.+-]+@[\w.-]+/g, "[email]");
+  let str =
+    fmt === 4
+      ? [
+          g.name + " · build " + (s.build || "?"),
+          s.mods.length + " installed entries",
+          ...r.findings.slice(0, 5).map((x) => x.join(" · ")),
+          ...(r.associations
+            ?.slice(0, 3)
+            .map((x) => "Log association: " + x.name) || []),
+          r.limitations,
+        ].join("\n")
+      : JSON.stringify(r, (_, v) => (typeof v === "string" ? clean(v) : v), 2);
+  if (fmt === 4) str = clean(str);
+  return fmt === 3
+    ? '<!doctype html><meta charset="utf-8"><title>ModScope</title>' + pre(str)
+    : fmt === 2
+      ? "# ModScope\n\n" +
+        str
+          .split("\n")
+          .map((x) => "    " + x)
+          .join("\n")
+      : str;
+}
+function reports() {
+  return panel(
+    "Diagnostic report",
+    "<p>Raw logs, notes and installation paths are excluded. Review potentially identifying names and tokens before sharing.</p>" +
+      row(
+        select("format", formats, fmt),
+        btn("Export report", "report", "", "primary"),
+      ) +
+      pre(report()),
+  );
+}
+function settings() {
+  return (
+    panel(
+      "Game paths and scan limits",
+      esc(g.dir) +
+        pre({
+          user: g.user,
+          loadList: g.config,
+          modRoots: g.extra,
+          diagnostics: g.logs,
+        }) +
+        row(
+          [
+            "1158310",
+            "268500",
+            "294100",
+            "108600",
+            "400750",
+            "261550",
+            "489830",
+            "377160",
+          ].includes(g.id)
+            ? btn("User data folder", "user")
+            : "",
+          [
+            "1158310",
+            "268500",
+            "294100",
+            "489830",
+            "377160",
+            "400750",
+            "261550",
+            "108600",
+          ].includes(g.id)
+            ? btn("Activation file", "config")
+            : "",
+          btn("Add log folder", "logs"),
+          btn("Reset overrides", "reset"),
+        ) +
+        row(
+          input("version", "Game version", g.version),
+          input("limit", "Text limit KiB", g.limit || 1024),
+          btn("Save & scan", "apply"),
+        ) +
+        esc(
+          {
+            400750: "Gates of Hell activation reads options.set.",
+            261550: "Use LauncherData.xml for single-player activation.",
+            108600: "Choose a server INI with a Mods entry.",
+            268500: "AML list order may differ from launch order.",
+          }[g.id] || "",
+        ) +
+        (g.id === "268500"
+          ? `<label><input id="wotc" type="checkbox" ${g.wotc ? "checked" : ""}> XCOM 2 War of the Chosen paths</label>`
+          : "") +
+        "<small>Text limit in KiB per file (16–4096). Rescan after changing folders. A saved checklist overrides the activation file until Reset overrides.</small>",
+    ) +
+    panel(
+      "Local rules",
+      '<p>JSON array. Each entry requires game, mod, other and type (requires, before, after, incompatible, optional or patch). Optional SemVer range, otherRange, gameRange, source and action. Save replaces this game’s collection.</p><textarea id="rules">' +
+        esc(JSON.stringify(g.rules || [], null, 2)) +
+        "</textarea>" +
+        row(
+          btn("Validate & rescan", "rules"),
+          btn("Read JSON", "readRules"),
+          btn("Export rules", "exportRules"),
+        ),
+    )
+  );
+}
+async function diagnose(path) {
+  let a = await job("diagnose", {
+    path,
+    s: {
+      mods: s.mods,
+      index: s.index,
+      owners: s.owners,
+      findings: s.findings,
+      gameId: s.gameId || g.id,
+      game: g.name,
+      version: s.version,
+    },
+  });
+  if (!a.items.length) throw Error("No supported logs found.");
+  a.names = names(s.mods.map((_, i) => i));
+  Guide.onLog(a);
+  d.sessions.unshift(a);
+  d.sessions.length = Math.min(10, d.sessions.length);
+  session = offset = 0;
+  q = "";
+  await persist();
+  render();
+}
+async function output(text, ext = "json") {
+  if (await call("export", { text, ext })) toast("Export saved.");
+}
+let comparing = [];
+function inspect(i) {
+  let f = s.findings[i];
+
+  comparing = [
+    ...new Set(
+      (f.details || []).flatMap((x) => {
+        if (
+          typeof x?.file !== "string" ||
+          x.file.includes("!") ||
+          x.file.includes("\x00") ||
+          x.file.split(/[\\/]/).includes("..")
+        )
+          return [];
+        if (f.category === "Files") return [x.file];
+        return s.mods[x.i] && !/^(?:[a-z]:|[\\/])/i.test(x.file)
+          ? [s.mods[x.i].path + "/" + x.file]
+          : [];
+      }),
+    ),
+  ];
+  if (
+    f.category === "Files" &&
+    s.vanilla &&
+    f.file &&
+    !f.file.split(/[\\/]/).includes("..")
+  )
+    comparing.push(s.vanilla + "/" + f.file);
+  const info = (title, t) =>
+    t ? "<h3>" + title + "</h3><p>" + esc(t) + "</p>" : "";
+  modal(
+    f.title,
+    row(
+      '<span class="' +
+        esc(f.severity) +
+        '">' +
+        esc(medium(f.severity)) +
+        "</span>",
+      esc(confidence(f.strength)) + " confidence",
+      esc(f.scope || "Scope unknown"),
+      esc(f.rule || f.category),
+    ) +
+      info("Why this matters", f.explanation) +
+      info("Predicted effect", f.consequence) +
+      info("Next step", f.action) +
+      info(
+        "Before making changes",
+        f.risk ||
+          "Changing providers can affect saves. Verify in a duplicate playset.",
+      ) +
+      table(
+        ["Mod", "Position", "Activation"],
+        f.ids
+          .map((i) => {
+            let m = s.mods[i];
+            return tr([
+              esc(m.name),
+              esc(m.pos),
+              m.enabled == null
+                ? "Unknown"
+                : m.enabled
+                  ? "Enabled"
+                  : "Disabled",
+            ]);
+          })
+          .join(""),
+      ) +
+      (f.file ? "<p>" + esc(f.file) + "</p>" : "") +
+      (comparing.length >= 2
+        ? "<p>Compare loose text providers up to 256 KiB. The base file may be absent.</p>" +
+          row(
+            select("left", comparing, 0),
+            select("right", comparing, 1),
+            btn("Compare text", "diff"),
+          )
+        : "") +
+      row(
+        "Your label",
+        select("label", labels, status(f)),
+        btn("Save label", "label", i),
+      ) +
+      "<details><summary>Technical evidence</summary>" +
+      pre(f) +
+      "</details>",
+  );
+}
+function showMods(ids) {
+  modal(
+    "Mod inspector",
+    ids
+      .map((i) =>
+        panel(
+          s.mods[i].name,
+          pre({ ...s.mods[i], dependants: names(s.mods[i].dependants) }) +
+            s.findings
+              .filter((x) => x.ids.includes(i))
+              .slice(0, 80)
+              .map(finding)
+              .join(""),
+        ),
+      )
+      .join("") || "Select mods first.",
+  );
+}
+function checked(cls) {
+  return [...document.querySelectorAll(cls)].flatMap((x, i) =>
+    x.checked ? [i] : [],
+  );
+}
+function val(id) {
+  return $("#" + id).value.trim();
+}
+function editProfile(x, i) {
+  modal(
+    "Profile details",
+    row(
+      input("rename", "Name", x.name),
+      input("saveName", "Associated save", x.saveName),
+    ) +
+      '<textarea id="notes" placeholder="Notes and groups">' +
+      esc(x.notes || "") +
+      "</textarea>" +
+      btn("Save", "editSave", i),
+  );
+}
+
+let proposedOrder;
+function previewList(t) {
+  if (t.length > 1048576) throw Error("List exceeds 1 MiB.");
+  const norm = (x) => String(x).trim().replaceAll("\\", "/").toLowerCase();
+  const ids = new Map(),
+    aliases = new Map(),
+    issues = [],
+    seen = new Set();
+  function index(map, k, i) {
+    if (!k) return;
+    const key = norm(k);
+    if (!map.has(key)) map.set(key, new Set());
+    map.get(key).add(i);
+  }
+  s.mods.forEach((m, i) => {
+    for (let id of [m.id, m.workshop, m.path]) index(ids, id, i);
+    for (let alias of m.alias) index(aliases, alias, i);
+  });
+  let lines = t
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/)
+    .map((x) => x.trim())
+    .filter((x) => x && !x.startsWith("#"));
+  if (!lines.length || lines.length > 20000)
+    throw Error("Choose a list with 1 to 20,000 entries.");
+  proposedOrder = [];
+  lines.forEach((line, i) => {
+    let key = norm(
+      g.id === "268500" && line.includes("\t") ? line.split("\t")[1] : line,
+    );
+    let matches = ids.get(key) || aliases.get(key);
+    let idx = matches?.values().next().value;
+    let problem = !matches
+      ? "Unknown"
+      : matches.size > 1
+        ? "Ambiguous"
+        : s.mods[idx].missing
+          ? "Missing"
+          : seen.has(idx)
+            ? "Repeated"
+            : null;
+    if (problem)
+      issues.push("Line " + (i + 1) + " · " + problem + " · " + line);
+    else {
+      proposedOrder.push(idx);
+      seen.add(idx);
+    }
+  });
+  if (issues.length)
+    return modal(
+      "Resolve these entries before importing",
+      "<p>No changes made. Use an unambiguous Workshop ID, package ID or full path for each installed mod.</p>" +
+        pre(issues.slice(0, 200).join("\n")),
+    );
+  return modal(
+    "Preview imported checklist",
+    "<p>Enable these " +
+      proposedOrder.length +
+      " mods in file order. Unlisted mods will be off. Your launcher stays unchanged.</p>" +
+      table(
+        ["Position", "Mod", "ID", "Current"],
+        proposedOrder
+          .map((idx, k) =>
+            tr([
+              k + 1,
+              esc(s.mods[idx].name),
+              esc(s.mods[idx].id),
+              esc(s.mods[idx].pos),
+            ]),
+          )
+          .join(""),
+      ) +
+      btn("Confirm & rescan", "confirmList", "", "primary"),
+  );
+}
+function rememberChecklist() {
+  d.before = { order: g.order, pins: g.pins, active: d.active };
+}
+async function action(a, i) {
+  if (a === "cancel") return call("cancel");
+  if (a === "close") return dlg.close();
+  if (busy) return;
+  if (a.startsWith("guide-")) return Guide.act(a.slice(6), i);
+  let x = d?.profiles[i],
+    l = d?.lab;
+  switch (a) {
+    case "nav":
+      return go(i);
+    case "choose":
+      await choose(i);
+      return go(0);
+    case "launch":
+      return call("launch", g.id);
+    case "library": {
+      let path = await pick();
+      if (!path) return;
+      state.roots.push(path);
+    }
+    case "discover":
+      await discover();
+      break;
+    case "manual": {
+      let dir = await pick();
+      if (!dir) return;
+      d.temp = dir;
+      return modal(
+        "Add game",
+        row(
+          input("title", "Game name", dir.split(/[\\/]/).pop()),
+          input("appid", "Steam App ID (optional)"),
+          btn("Add", "add"),
+        ),
+      );
+    }
+    case "add": {
+      let id = val("appid");
+      if (id && !/^\d+$/.test(id)) throw Error("Enter a numeric Steam ID.");
+      state.games.push({
+        dir: d.temp,
+        name: val("title") || "Manual game",
+        id,
+      });
+      delete d.temp;
+      dlg.close();
+      await choose(state.games.length - 1);
+      return go(0);
+    }
+    case "extra": {
+      let path = await pick();
+      if (!path) return;
+      (state.games[i].extra ??= []).push(path);
+      await choose(i);
+      await persist();
+      return go(0);
+    }
+    case "config":
+    case "user":
+    case "logs": {
+      let path = a === "config" ? await file() : await pick();
+      if (!path) return;
+      if (a === "logs") (g.logs ??= []).push(path);
+      else g[a] = path;
+      break;
+    }
+    case "reset":
+      rememberChecklist();
+      d.active = null;
+      for (let k of ["extra", "user", "config", "logs", "pins", "order"])
+        delete g[k];
+      break;
+    case "apply":
+      g.version = val("version");
+      g.limit = Math.min(4096, Math.max(16, Number(val("limit")) || 1024));
+      g.wotc = $("#wotc")?.checked;
+      return scan();
+    case "readRules": {
+      let t = await call("import");
+      if (t) $("#rules").value = t;
+      return;
+    }
+    case "exportRules":
+      return output(JSON.stringify(g.rules || [], null, 2));
+    case "rules":
+      g.rules = await job("rules", { path: val("rules") });
+      return scan();
+    case "scan":
+    case "full":
+      return scan(a === "full");
+    case "prev":
+      offset = Math.max(0, offset - 80);
+      return render();
+    case "next":
+      offset += 80;
+      return render();
+    case "sort":
+      reverse = sort === i ? !reverse : false;
+      sort = i;
+      return render();
+    case "mod":
+      return showMods([i]);
+    case "multi":
+      return showMods([...selected]);
+    case "finding":
+      return inspect(i);
+
+    case "label":
+      (d.reviews ??= {})[s.findings[i].id] = Number(val("label"));
+      dlg.close();
+      break;
+    case "symptom":
+      d.symptom = val("symptom");
+      if (!d.symptom) throw Error("Enter a symptom to review.");
+      break;
+    case "graph":
+      return network(s);
+    case "pairs": {
+      let pairs = new Map();
+      for (let f of s.findings)
+        for (let [k, u] of f.ids.slice(0, 40).entries())
+          for (let v of f.ids.slice(0, k)) {
+            let key = names([v, u]).sort().join(" ↔ ");
+            pairs.set(key, (pairs.get(key) || 0) + 1);
+          }
+      return modal(
+        "Shared findings per pair",
+        pre([...pairs].sort((a, b) => b[1] - a[1]).slice(0, 300)),
+      );
+    }
+    case "diff": {
+      let r = await call("compare", [
+        comparing[val("left")],
+        comparing[val("right")],
+      ]);
+      let lines = (t) =>
+        pre(
+          t
+            .split("\n")
+            .map((x, i) => i + 1 + "  " + x)
+            .join("\n"),
+        );
+      return modal(
+        "Text comparison",
+        '<div class="split">' +
+          lines(r.a) +
+          lines(r.b) +
+          "</div>" +
+          "<pre>" +
+          r.diff
+            .split("\n")
+            .map(
+              (x) =>
+                '<span class="' +
+                (x.startsWith("+") ? "good" : x.startsWith("-") ? "bad" : "") +
+                '">' +
+                esc(x) +
+                "</span>",
+            )
+            .join("\n") +
+          "</pre>",
+      );
+    }
+
+    case "loadList":
+      return modal(
+        "Import enabled mods",
+        "<p>Choose a plain text file with one Workshop ID, package ID, full installation path or unique mod name per line. The first entry loads first. Lines beginning with # are skipped.</p>" +
+          (g.id === "268500"
+            ? "<p>Tab-separated AML exports use the second field. Verify actual order before testing.</p>"
+            : "") +
+          btn("Choose text file", "readList"),
+      );
+    case "readList": {
+      let t = await call("import");
+      if (t == null) return;
+      return previewList(t);
+    }
+    case "confirmList":
+      rememberChecklist();
+      g.order = proposedOrder.map((i) => s.mods[i].path);
+      d.active = null;
+      dlg.close();
+      return scan();
+    case "undoList":
+      return modal(
+        "Restore previous checklist?",
+        (d.before.order
+          ? pre(d.before.order)
+          : "Return to automatic activation detection.") +
+          btn("Restore & rescan", "undoYes"),
+      );
+    case "undoYes": {
+      let { order, pins, active } = d.before;
+      rememberChecklist();
+      g.order = order;
+      g.pins = pins;
+      d.active = active;
+      dlg.close();
+      return scan();
+    }
+    case "all":
+    case "none":
+      document
+        .querySelectorAll(".on")
+        .forEach((x, i) => (x.checked = a === "all" && !s.mods[i].missing));
+      return;
+    case "enabled": {
+      if (checked(".on").some((i) => s.mods[i].missing))
+        throw Error("Uncheck missing folders before saving.");
+      let positions = [...document.querySelectorAll(".position")].map(
+        (x) => +x.value,
+      );
+      if (
+        checked(".on").some(
+          (i) => !Number.isInteger(positions[i]) || positions[i] < 1,
+        )
+      )
+        throw Error("Enter whole positive positions.");
+      rememberChecklist();
+      g.order = checked(".on")
+        .sort((a, b) => positions[a] - positions[b])
+        .map((i) => s.mods[i].path);
+      g.pins = checked(".pin").map((i) => s.mods[i].path);
+      d.active = null;
+      return scan();
+    }
+
+    case "suggest": {
+      let result = s.order.result;
+      const reasons = s.order.preview?.length
+        ? changeList(s.order.preview)
+        : "";
+      return modal(
+        "Suggested order preview",
+        "<p>Uses your last scan. Save edits and rescan before comparing. This preview leaves your launcher untouched.</p>" +
+          reasons +
+          (result
+            ? table(
+                ["Current", "Proposed", "Mod", "Requires"],
+                result
+                  .filter((idx) => s.mods[idx].enabled)
+                  .map((idx, n) => {
+                    const m = s.mods[idx];
+                    return tr([
+                      esc(m.pos),
+                      n + 1,
+                      esc(m.name),
+                      join(m.requires),
+                    ]);
+                  })
+                  .join(""),
+              )
+            : "Unable to satisfy all constraints. Review the listed dependency edges and pins."),
+      );
+    }
+    case "start":
+      d.lab = createLab(
+        s,
+        modes[val("mode")],
+        val("objective") || "Reproduce the reported crash",
+        known(),
+        diag()?.rank.map((x) => s.mods.findIndex((m) => m.name === x.name)),
+        [...document.querySelectorAll(".essential:checked")].map((x) =>
+          Number(x.value),
+        ),
+      );
+      break;
+    case "pause":
+      l.paused = !l.paused;
+      break;
+    case "end":
+      l.done = "Cancelled. Return to your original launcher profile.";
+      break;
+    case "archiveLab":
+      (d.trials ??= []).unshift(l);
+      delete d.lab;
+      break;
+    case "answer":
+      if (!$("#manualCheck").checked)
+        throw Error("Confirm the actual launcher configuration first.");
+      answer(
+        l,
+        [
+          "Pass",
+          "Fail",
+          "Inconclusive",
+          "Timed out",
+          "Invalid configuration",
+          "Cancelled",
+        ][i],
+        val("note"),
+      );
+      l.history.at(-1).verification = "Manually confirmed";
+      break;
+    case "original":
+      return modal(
+        "Original launcher checklist",
+        pre(l.original.map((i) => l.names[i])),
+      );
+    case "log":
+    case "logdir": {
+      let path = a === "log" ? await file() : await pick();
+      if (path) return diagnose([path]);
+      return;
+    }
+    case "recent":
+      detected = await job("logs", { path: s.logs });
+      if (!detected.length) toast("No logs found. Add a folder in Settings.");
+      return render();
+    case "watch":
+      if (watcher) {
+        clearInterval(watcher);
+        watcher = null;
+      } else {
+        if (!s.logs.length) throw Error("Add a log folder and rescan first.");
+        watcher = setInterval(async () => {
+          if (busy || dlg.open) return;
+          try {
+            let items = await job("logs", { path: s.logs });
+            if (JSON.stringify(items) !== JSON.stringify(detected)) {
+              detected = items;
+              if (page === 6) render();
+              toast("Diagnostic files changed. Review in Crash Diagnostics.");
+            }
+          } catch (e) {
+            error(e);
+          }
+        }, 5000);
+      }
+      return render();
+    case "detected":
+      return diagnose([detected[val("detected")].file]);
+    case "compareLogs": {
+      let older = d.sessions[session + 1];
+      if (!older) throw Error("No older session.");
+      let keys = new Set(older.groups.map((x) => x.key));
+      return modal(
+        "Compare imports",
+        panel(
+          "New messages",
+          pre(
+            diag()
+              .groups.filter((x) => !keys.has(x.key))
+              .map((x) => x.key),
+          ),
+        ) +
+          panel(
+            "Repeated across both imports",
+            pre(
+              diag()
+                .groups.filter((x) => keys.has(x.key))
+                .map((x) => x.key),
+            ),
+          ),
+      );
+    }
+    case "save": {
+      let path = await file();
+      if (path) {
+        const data = await job("save", { path, s: { mods: s.mods } });
+        Guide.onSave(data);
+        await persist();
+        render();
+        return modal("Save metadata", pre(data));
+      }
+      return;
+    }
+    case "backup": {
+      let path = await pick();
+      if (!path) return;
+      let dir = await job("backup", {
+        s: { mods: s.mods.filter((x) => !x.missing) },
+        path,
+      });
+      return modal(
+        "Verified file archive",
+        esc(dir) +
+          "<p>Keep this private. It contains installed mod files. Launcher settings and saves are excluded.</p>",
+      );
+    }
+    case "recover": {
+      let source = await pick();
+      if (!source) return;
+      d.source = source;
+      return modal(
+        "Recover a trusted local archive",
+        "<p>Choose an empty staging location away from games. Files can include executable code. A fresh numbered folder tree will be created. Review folders.json to match names.</p>" +
+          btn("Choose destination", "destination"),
+      );
+    }
+    case "destination": {
+      let path = await pick();
+      if (!path) return;
+      dlg.close();
+      let dir = await job("restore", { path: [d.source, path] });
+      return modal("Recovered and verified files", esc(dir));
+    }
+    case "capture":
+      d.profiles.unshift({
+        ...snapshot(s),
+        name: val("profile") || date(s.time),
+        id: crypto.randomUUID(),
+        game: g.id,
+        pins: g.pins,
+      });
+      d.active = d.profiles[0].id;
+      break;
+    case "Edit":
+      return editProfile(x, i);
+    case "editSave":
+      Object.assign(x, {
+        name: val("rename"),
+        notes: val("notes"),
+        saveName: val("saveName"),
+      });
+      dlg.close();
+      break;
+    case "Working":
+      d.profiles.forEach((y) => (y.working = y === x));
+      break;
+    case "Compare":
+      return modal("Changes since " + x.name, pre(changes(x, s)));
+    case "Duplicate":
+      d.profiles.unshift({
+        ...x,
+        working: false,
+        id: crypto.randomUUID(),
+        name: x.name + " copy",
+      });
+      break;
+    case "Delete":
+      return modal(
+        "Delete this metadata snapshot?",
+        btn("Confirm deletion", "deleteYes", i),
+      );
+    case "deleteYes":
+      d.profiles.splice(i, 1);
+      dlg.close();
+      break;
+    case "Restore":
+      return modal(
+        "Restore only the ModScope checklist?",
+        pre(changes(s, x)) + btn("Confirm & rescan", "restoreYes", i),
+      );
+    case "restoreYes":
+      if (
+        x.mods.some(
+          (y) =>
+            y.enabled == null ||
+            !s.mods.some(
+              (z) => z.path === y.path && (!y.enabled || !z.missing),
+            ),
+        )
+      )
+        throw Error(
+          "Unknown activation or missing original paths. Confirm manually in Load Order.",
+        );
+      rememberChecklist();
+      g.order = x.mods.filter((y) => y.enabled).map((y) => y.path);
+      g.pins = x.pins || [];
+      d.active = x.id;
+      dlg.close();
+      return scan();
+    case "Export":
+      return output(JSON.stringify(x, null, 2));
+    case "importProfile": {
+      let t = await call("import");
+      if (!t) return;
+      let y = JSON.parse(t);
+      if (
+        y.game !== g.id ||
+        !Array.isArray(y.mods) ||
+        y.mods.length > 50000 ||
+        !y.mods.every(
+          (m) =>
+            m &&
+            typeof m.path === "string" &&
+            (m.enabled == null || typeof m.enabled === "boolean"),
+        ) ||
+        (y.issues &&
+          (!Array.isArray(y.issues) ||
+            y.issues.some((x) => !x || typeof x.key !== "string"))) ||
+        (y.pins && !Array.isArray(y.pins))
+      )
+        throw Error("Invalid profile or wrong game.");
+      d.profiles.push({ ...y, working: false, id: crypto.randomUUID() });
+      break;
+    }
+    case "report":
+      return output(report(), ["txt", "json", "md", "html", "txt"][fmt]);
+  }
+  await persist();
+  render();
+}
+function error(e) {
+  if (dlg.open) {
+    let p = document.createElement("p");
+    p.textContent = e.message;
+    p.className = "High";
+    dlg.append(p);
+  } else toast(e.message);
+}
+document.onclick = (e) => {
+  let b = e.target.closest("[data-a]");
+  if (b) action(b.dataset.a, +b.dataset.i).catch(error);
+};
+document.onchange = (e) => {
+  let t = e.target,
+    v = +t.value;
+  if (t.dataset.check != null) {
+    let i = +t.dataset.check;
+    if (t.checked) selected.add(i);
+    else selected.delete(i);
+    document.querySelector("[data-a=multi]").textContent =
+      "Inspect selected (" + selected.size + ")";
+    return;
+  }
+  if (t.id === "game") {
+    if (busy) return render();
+    return choose(v)
+      .then(() => go(0))
+      .catch(error);
+  }
+  if (
+    page === 3 &&
+    ["filter", "confidence", "category", "extension", "severity"].includes(t.id)
+  )
+    controls[t.id] = v;
+  else if (t.id === "filter") filter = v;
+  else if (t.id === "format") fmt = v;
+  else if (t.id === "session") session = v;
+  else return;
+  offset = 0;
+  render();
+};
+document.oninput = (e) => {
+  if (e.target.id === "search") {
+    let caret = e.target.selectionStart;
+    q = e.target.value;
+    offset = 0;
+    render();
+    $("#search").focus();
+    $("#search").setSelectionRange(caret, caret);
+  }
+};
+document.ondragover = (e) => e.preventDefault();
+document.ondrop = (e) => {
+  e.preventDefault();
+  if (!busy && s && page === 6 && e.dataTransfer.files.length)
+    diagnose([...e.dataTransfer.files].map(api.path)).catch(error);
+};
+async function init() {
+  db = await new Promise((resolve, reject) => {
+    let r = indexedDB.open("modscope", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("data");
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+  state = (await storage("settings")) || state;
+  await discover();
+  go(g ? 0 : 1);
+}
+init().catch(error);
