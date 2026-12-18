@@ -588,7 +588,8 @@ const Guide = (() => {
     const active = Trials.active(s);
     return panel(
       "Prepare a diagnostic playset",
-      "<p>Duplicate your launcher playset. Use a copy of your save with cloud sync isolated. Confirm essential content before beginning. Recognized requirements are kept automatically.</p>" +
+      "<p>Confirm essential content before beginning. Recognized requirements are kept automatically.</p>" +
+        safety() +
         row(
           select(
             "strategy",
