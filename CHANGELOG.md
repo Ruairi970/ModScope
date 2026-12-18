@@ -7,6 +7,11 @@ Fixes
 - Export: overwriting an existing file confirmed in the save dialog now works. The file extension is corrected automatically (and a second prompt appears if that would replace another file). Files are written to a temporary name and renamed. The success notice shows the path and a "Reveal in folder" button.
 - Errors no longer fade after six seconds. They stay until dismissed, with expandable details and a "Copy details" button.
 
+Faster scans
+
+- Scans are about 2 to 2.6 times faster on a 4-core PC for script-heavy mod lists (150 CK3-style mods: 5.3 s to 2.5 s; 400 mods: 19.7 s to 7.5 s). Files are read, hashed and parsed on worker threads and folded back in file order, so results are identical. The script parser and hashing are also faster on one thread. See [Performance](docs/Performance.md).
+- The scan footer shows a progress bar, "N of M files" and an estimated time left, which learns this PC's speed from the previous scan. Backups, recoveries and log reading show time left too.
+
 Suggested fixes
 
 - Each grouped log message now gets a specific suggested fix when the scan indexed the identifier, file or plugin it names (`core/advice.js`). It names the mods and positions involved and says which change to try first: enable the disabled mod that defines a missing trigger, Def or culture; reinstall or install a missing master; move a master above the plugin that needs it; name the mod whose `replace_path` removed a base definition; keep one of two loaded mods that define the same ID or add a merge patch; update the mod a Harmony patch failure or version message names. When the definition is loaded, the fix points at the file and line to check instead. Lines with no exact evidence keep the general category advice.

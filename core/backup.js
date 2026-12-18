@@ -2,6 +2,7 @@ const fs = require("fs"),
   p = require("path"),
   { files, fingerprint } = require("./scan"),
   { read } = require("./discovery"),
+  { tracker } = require("./estimate"),
   crypto = require("crypto");
 function inside(root, rel) {
   if (
@@ -26,9 +27,16 @@ function backup(mods, parent, progress) {
   let dir = fs.mkdtempSync(p.join(root, "ModScope-Archive-")),
     data = [],
     errors = [];
+  // Copying and verifying costs about one 4 KiB block per file plus its bytes.
+  const cost = (size) => 4096 + size,
+    report = tracker(
+      mods.reduce((n, m) => n + cost(m.size || 0) + 4096 * (m.count || 0), 0),
+      progress,
+    );
+  let done = 0;
   for (let [i, m] of mods.entries()) {
     let digest = crypto.createHash("sha256");
-    for (let [file] of files(m.path, errors)) {
+    for (let [file, stat] of files(m.path, errors)) {
       let rel = m.plugin
         ? p.basename(file)
         : p.relative(m.path, file).split(p.sep).join("/");
@@ -40,8 +48,12 @@ function backup(mods, parent, progress) {
       }
       digest.update(JSON.stringify([rel.toLowerCase(), h]));
       data.push({ rel: i + "/" + rel, h });
-      if (data.length % 25 === 1)
-        progress({ name: "Archiving", count: data.length });
+      done += cost(stat.size);
+      report(
+        done,
+        { name: "Archiving", count: data.length },
+        data.length === 1,
+      );
     }
     if (errors.length || digest.digest("hex") !== m.digest)
       throw Error("Incomplete or changed source. Rescan before archiving.");
@@ -57,6 +69,7 @@ function restore(source, parent, progress) {
   );
   let dir = fs.mkdtempSync(p.join(parent, "ModScope-Recovered-")),
     count = 0;
+  const report = tracker(data.length, progress);
   for (let { rel, h } of data) {
     if (!/^\d+\//.test(rel) || !/^[0-9a-f]{64}$/.test(h))
       throw Error("Invalid manifest");
@@ -67,7 +80,8 @@ function restore(source, parent, progress) {
     fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
     if (fingerprint(to) !== h)
       throw Error("Corrupt backup. Discard this incomplete recovery.");
-    if (++count % 25 === 1) progress({ name: "Recovering", count });
+    ++count;
+    report(count, { name: "Recovering", count }, count === 1);
   }
   fs.writeFileSync(
     p.join(dir, "folders.json"),
