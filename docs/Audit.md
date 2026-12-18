@@ -2,7 +2,7 @@
 
 The starting point was an Electron desktop application with a sandboxed HTML renderer, preload IPC bridge, a main-process file picker and worker jobs, Node SQLite hash cache and IndexedDB for UI state. The audit covered the source, packaging, tests, user controls and evidence flow. No production demo datasets, randomized compatibility results, fabricated runtime tests, inert primary navigation sections or calibrated stability scores were found. There were real checks whose interpretation exceeded the available evidence.
 
-Before changes the original 30 automated tests passed. The Linux Electron journey opened a synthetic 150-mod installation and passed. Later, the same diagnostic harness was run against a preserved copy of the original scanner. See [original results](docs/accuracy-before.md), [release results](ACCURACY_REPORT.md) and [performance](TESTING.md). No installed games were available for the audit.
+Before changes the original 30 automated tests passed. The Linux Electron journey opened a synthetic 150-mod installation and passed. Later, the same diagnostic harness was run against a preserved copy of the original scanner. See [release results](Accuracy.md) and [performance](Testing.md). No installed games were available for the audit.
 
 | Area | Original classification and risk | Release change and verification |
 | --- | --- | --- |
@@ -22,4 +22,4 @@ Before changes the original 30 automated tests passed. The Linux Electron journe
 | UI and IPC | Functional · medium. Coverage, invalid lists, empty states and scan cancellation needed more visible feedback | Add import preview, filters, evidence roles and guided symptoms. Exercise the real renderer and worker with temporary inputs and intercepted native dialog selections |
 | Distribution | Partial · medium. Cross-packaging cannot validate Windows execution | Retain the pinned Windows runtime, portable folder and per-user installer. Native Windows installation and real game acceptance remain open |
 
-See [coverage](SUPPORTED_GAMES.md), [rule sources](DIAGNOSTIC_RULES.md) and [remaining limitations](docs/Limitations.md). Measurements describe the authored fixtures. They cannot establish the safety of changing a live playset.
+See [coverage](Supported-games.md), [rule sources](Diagnostic-rules.md) and [remaining limitations](Limitations.md). Measurements describe the authored fixtures. They cannot establish the safety of changing a live playset.

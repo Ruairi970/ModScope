@@ -48,16 +48,15 @@ test("A2: local mods bind to dlc_load.json whether inside or outside mod/", asyn
 test("A2: missing target warns, genuine target does not", async () => {
   let f = fixture(),
     gone = j(f.root, "loc/gone");
-  f.put(
-    j(f.user, "mod/ghost.mod"),
-    'name="Ghost"\npath="' + gone + '"\n',
-  );
+  f.put(j(f.user, "mod/ghost.mod"), 'name="Ghost"\npath="' + gone + '"\n');
   f.put(
     j(f.user, "dlc_load.json"),
     JSON.stringify({ enabled_mods: ["mod/ghost.mod"] }),
   );
   let s = await scan(f.g, f.db);
-  assert.ok(s.errors.some((e) => /External mod path missing: .*ghost\.mod/.test(e)));
+  assert.ok(
+    s.errors.some((e) => /External mod path missing: .*ghost\.mod/.test(e)),
+  );
   assert.equal(s.mods.find((m) => m.name === "gone")?.missing, true);
 });
 
@@ -71,7 +70,9 @@ test("A2: root paths and .. traversal in descriptors are rejected, not indexed",
     JSON.stringify({ enabled_mods: ["mod/rooty.mod", "mod/dotty.mod"] }),
   );
   let s = await scan(f.g, f.db);
-  assert.ok(s.errors.some((e) => /drive or filesystem root: .*rooty\.mod/.test(e)));
+  assert.ok(
+    s.errors.some((e) => /drive or filesystem root: .*rooty\.mod/.test(e)),
+  );
   assert.ok(!s.mods.some((m) => m.path === root));
   assert.ok(!s.mods.some((m) => /etc$/.test(m.path)));
 });
@@ -84,10 +85,14 @@ test("A1: redirected Documents (OneDrive) is found via the Electron-supplied pat
     data = j(redirected, "Paradox Interactive/Crusader Kings III");
   fs.mkdirSync(j(home, "Documents"), { recursive: true }); // empty default
   fs.mkdirSync(data, { recursive: true });
-  let r = resolveUserDir({ docs: redirected }, "Paradox Interactive/Crusader Kings III", {
-    home,
-    env: {},
-  });
+  let r = resolveUserDir(
+    { docs: redirected },
+    "Paradox Interactive/Crusader Kings III",
+    {
+      home,
+      env: {},
+    },
+  );
   assert.equal(r.dir, data);
   assert.equal(r.found, true);
   assert.match(r.source, /Windows Documents folder/);
@@ -116,10 +121,18 @@ test("A1: explicit user folder wins; nothing found falls back to the docs path",
     home = j(root, "home"),
     chosen = j(root, "chosen");
   fs.mkdirSync(chosen);
-  let r = resolveUserDir({ user: chosen, docs: j(root, "D") }, "Paradox Interactive/Crusader Kings III", { home, env: {} });
+  let r = resolveUserDir(
+    { user: chosen, docs: j(root, "D") },
+    "Paradox Interactive/Crusader Kings III",
+    { home, env: {} },
+  );
   assert.equal(r.dir, chosen);
   assert.match(r.source, /Chosen/);
-  r = resolveUserDir({ docs: j(root, "D") }, "Paradox Interactive/Crusader Kings III", { home, env: {} });
+  r = resolveUserDir(
+    { docs: j(root, "D") },
+    "Paradox Interactive/Crusader Kings III",
+    { home, env: {} },
+  );
   assert.equal(r.found, false);
   assert.equal(r.dir, j(root, "D/Paradox Interactive/Crusader Kings III"));
   assert.equal(resolveUserDir({}, "", { home, env: {} }).dir, "");
@@ -136,7 +149,10 @@ test("A1: scan finds mods, load list and logs through g.docs, and reports the fo
   assert.equal(s.userDir.path, data);
   assert.equal(s.userDir.found, true);
   assert.match(s.userDir.source, /Windows Documents folder/);
-  assert.ok(s.mods.some((m) => m.enabled === true), "load order was read");
+  assert.ok(
+    s.mods.some((m) => m.enabled === true),
+    "load order was read",
+  );
   assert.ok(s.logs.length > 0, "logs were found");
 });
 
@@ -147,7 +163,11 @@ test("A3: export overwrites an existing file the OS dialog already confirmed", (
   fs.writeFileSync(f, "old");
   assert.equal(writeExport(f, "json", "new"), f);
   assert.equal(fs.readFileSync(f, "utf8"), "new");
-  assert.deepEqual(fs.readdirSync(root), ["ModScope.json"], "no temp file left");
+  assert.deepEqual(
+    fs.readdirSync(root),
+    ["ModScope.json"],
+    "no temp file left",
+  );
 });
 
 test("A3: wrong or missing extension is corrected instead of discarded", () => {
@@ -155,7 +175,10 @@ test("A3: wrong or missing extension is corrected instead of discarded", () => {
     r = writeExport(j(root, "report"), "html", "<p>x</p>");
   assert.equal(r, j(root, "report.html"));
   assert.equal(writeExport(j(root, "r2.TXT"), "txt", "t"), j(root, "r2.TXT"));
-  assert.equal(writeExport(j(root, "r3.md"), "json", "{}"), j(root, "r3.md.json"));
+  assert.equal(
+    writeExport(j(root, "r3.md"), "json", "{}"),
+    j(root, "r3.md.json"),
+  );
 });
 
 test("A3: unsupported types are refused before anything is written", () => {

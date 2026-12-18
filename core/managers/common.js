@@ -30,14 +30,17 @@ function comparePosition(a, b) {
 }
 function readJson(file, limit = 33554432) {
   if (fs.statSync(file).size > limit)
-    throw Error(p.basename(file) + " is larger than the " + limit + " byte limit");
+    throw Error(
+      p.basename(file) + " is larger than the " + limit + " byte limit",
+    );
   return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
 }
 // dlc_load.json: the list the game itself reads. Always available, never complete.
 function fromDlcLoad(userDir) {
   let json = readJson(p.join(userDir, "dlc_load.json")),
     list = json?.enabled_mods;
-  if (!Array.isArray(list)) throw Error("dlc_load.json has no enabled_mods list");
+  if (!Array.isArray(list))
+    throw Error("dlc_load.json has no enabled_mods list");
   return list
     .filter((x) => typeof x === "string")
     .map((d, i) =>
@@ -49,4 +52,11 @@ function fromDlcLoad(userDir) {
     );
 }
 const unsupported = (reason) => ({ ok: false, reason });
-module.exports = { entry, idStr, comparePosition, readJson, fromDlcLoad, unsupported };
+module.exports = {
+  entry,
+  idStr,
+  comparePosition,
+  readJson,
+  fromDlcLoad,
+  unsupported,
+};

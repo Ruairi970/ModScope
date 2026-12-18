@@ -2,7 +2,7 @@
 
 Research snapshot **18 December 2026 UTC**, covering the ModScope 0.2 adapters. Dates are retrieval dates from the engineering environment. Workshop pages change in place and cached descriptions can describe different game releases. Always compare the installed edition, mod version, changelog and author instructions before changing a collection. These sources describe formats and declared behaviour, without certifying a particular installation.
 
-See [public sample validation](docs/Public-validation.md) for the replay of named AGOT Submod Core files, Highlander and LWOTC configuration, two issue reports and the 481-item collection membership. The [accuracy report](ACCURACY_REPORT.md) evaluates synthetic cases separately.
+See [public sample validation](Public-validation.md) for the replay of named AGOT Submod Core files, Highlander and LWOTC configuration, two issue reports and the 481-item collection membership. The [accuracy report](Accuracy.md) evaluates synthetic cases separately.
 
 ## Reading evidence
 

@@ -30,4 +30,4 @@ For Windows cross-packaging use Linux x64, curl, Info-ZIP zip/unzip and NSIS 3.1
 
 See [troubleshooting](docs/Troubleshooting.md) and [adapter development](docs/Adapters.md).
 
-See the [release changes](CHANGELOG.md), [audit](AUDIT.md), [diagnostic rules and sources](DIAGNOSTIC_RULES.md) and [measured accuracy](ACCURACY_REPORT.md).
+See the [release changes](CHANGELOG.md), [audit](docs/Audit.md), [diagnostic rules and sources](docs/Diagnostic-rules.md) and [measured accuracy](docs/Accuracy.md).
