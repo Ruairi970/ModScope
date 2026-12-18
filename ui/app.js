@@ -17,6 +17,7 @@ const pages = [
   "Reports",
   "Settings",
   "Investigations",
+  "Optimise",
 ];
 const paths = [
   "M3 3h7v8H3zM14 3h7v5h-7zM3 15h7v6H3zM14 12h7v9h-7z",
@@ -38,7 +39,7 @@ paths.push("M10 3a7 7 0 1 0 0 14a7 7 0 1 0 0 -14M15 15l6 6");
 const groups = [
   ["Dashboard", 0, [0, "Overview"], [12, "Investigation"]],
   ["Mods", 2, [2, "Installed"], [4, "Load Order"]],
-  ["Compatibility", 3, [3]],
+  ["Compatibility", 3, [3, "Findings"], [13, "Optimise"]],
   ["Stability Lab", 5, [5]],
   ["Diagnose", 6, [6, "Crashes"], [7, "Saves"], [10, "Reports"]],
   ["Snapshots", 9, [8, "Profiles"], [9, "History"]],
@@ -448,6 +449,7 @@ function render() {
       reports,
       settings,
       Guide.view,
+      Optimise.view,
     ][page]();
 }
 
@@ -1766,6 +1768,7 @@ async function action(a, i) {
   if (a === "reveal") return call("reveal");
   if (busy) return;
   if (a.startsWith("guide-")) return Guide.act(a.slice(6), i);
+  if (a.startsWith("optimise-")) return Optimise.act(a.slice(9), i);
   let x = d?.profiles[i],
     l = d?.lab;
   switch (a) {
