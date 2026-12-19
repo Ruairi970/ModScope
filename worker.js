@@ -37,6 +37,13 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
     case "rules":
       return require("./core/graph").validate(JSON.parse(path));
     // Community rules sources (core/community.js). `path` carries the request.
+    // Whole mod list check with the user's ck3-tiger (core/patch/tiger.js).
+    case "tiger-playset":
+      return require("./core/patch/tiger").playset({
+        exe: path.exe,
+        game: g?.dir,
+        mods: path.mods,
+      });
     case "community-list":
       return {
         sources: require("./core/community").list(
