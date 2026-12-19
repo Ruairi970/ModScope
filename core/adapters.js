@@ -55,6 +55,22 @@ const specs = {
     "SubModule XML, requirements, LauncherData singleplayer",
   ],
 };
+// XCOM 2: War of the Chosen unless the user chose otherwise in Settings. The
+// expansion is assumed when its game folder exists, or when only its user
+// folder exists.
+function wotcOf(g, sub = "My Games/XCOM2", home = os.homedir()) {
+  if (g.wotcManual || g.wotc === true) return !!g.wotc;
+  if (!g.dir) return false;
+  if (fs.existsSync(j(g.dir, "XCom2-WarOfTheChosen/XComGame"))) return true;
+  try {
+    return (
+      resolveUserDir(g, "My Games/XCOM2 War of the Chosen", { home }).found &&
+      !resolveUserDir(g, sub, { home }).found
+    );
+  } catch {
+    return false;
+  }
+}
 function adapter(g) {
   let [title, sub, folder, coverage] = specs[g.id] || [
     "Generic",
@@ -76,6 +92,7 @@ function adapter(g) {
     }[g.id] ||
     (sub ? probe(sub).dir : "");
   let version = g.version,
+    wotc,
     dirs = [j(g.dir, folder)],
     configs = [],
     logs = [],
@@ -105,7 +122,8 @@ function adapter(g) {
         } catch {}
       break;
     case "268500":
-      if (g.wotc) {
+      wotc = wotcOf(g, sub, home);
+      if (wotc) {
         dirs = [j(g.dir, "XCom2-WarOfTheChosen/XComGame/Mods")];
         if (!g.user) user = probe("My Games/XCOM2 War of the Chosen").dir;
       }
@@ -180,6 +198,7 @@ function adapter(g) {
   return {
     title,
     version,
+    ...(wotc != null && { wotc }),
     capabilities,
     coverage,
     dirs: [...new Set([...dirs, ...(g.extra || [])])],
@@ -909,4 +928,4 @@ function inventory(g, a, errors) {
   }
   return mods.sort((x, y) => (x.pos || Infinity) - (y.pos || Infinity));
 }
-module.exports = { adapter, inventory, specs };
+module.exports = { adapter, inventory, specs, wotcOf };

@@ -213,9 +213,13 @@ function correlator(s) {
         strength: activation === "Enabled" ? strength : "Weak",
       });
     }
-    function lookup(term, full = false) {
+    function lookup(term, full = false, written = term) {
       if (term.length < 3 || blocked.has(term) || /^\d+$/.test(term)) return;
       let records = owners[term];
+      // A bare lower-case word as written in the log (range, label, cost) is often
+      // an XML field or a common word, not the definition's own name: never a
+      // strong link alone. IceCrystal or has_lance_trigger still are.
+      const plain = /^[a-z]+$/.test(written);
       if (records?.length) {
         let active = records.filter(
           (x) =>
@@ -230,7 +234,8 @@ function correlator(s) {
             x.role,
             ["reference", "archive"].includes(x.role)
               ? "Weak"
-              : (full || x.role === "definition") && active.length === 1
+              : (full || (x.role === "definition" && !plain)) &&
+                  active.length === 1
                 ? "Strong"
                 : "Moderate",
             x,
@@ -276,7 +281,7 @@ function correlator(s) {
             break;
           }
         }
-      } else lookup(term);
+      } else lookup(term, false, text.substr(m.index, term.length));
       for (let { x, i } of phrases.get(term) || []) {
         let end = m.index + x.length;
         if (t.startsWith(x, m.index) && !/[a-z0-9_]/.test(t[end] || ""))
@@ -342,7 +347,7 @@ async function diagnose(paths, s, progress = () => {}) {
       }
       if (!session.version && line - session.start < 256) {
         let v = msg.match(
-          /(?:^|\s)(?:(?:game[ _])?version|rimworld|ck3|xcom ?2|crusader kings iii)[: =v]+(\d+\.\d+(?:\.\d+){0,3})\b/i,
+          /(?:^|\s)(?<!engine )(?<!unity )(?:(?:game[ _])?version|rimworld|ck3|xcom ?2|crusader kings iii)[: =v]+(\d+\.\d+(?:\.\d+){0,3})\b/i,
         );
         if (v) session.version = v[1];
       }
@@ -370,6 +375,39 @@ async function diagnose(paths, s, progress = () => {}) {
                   strength: "Weak",
                 });
             }
+        }
+        return;
+      }
+      // CK3 writes one script error over several lines: a stamped header, then
+      // "Error: ..." and "Script location: ...". The detail line joins the header's
+      // group and becomes part of its key, so different errors stay apart and the
+      // same error repeated is counted once.
+      if (
+        current &&
+        !ts &&
+        current.count === 1 &&
+        current.first.file === file &&
+        current.first.line === line - 1 &&
+        !current.detail &&
+        /^(?:error|warning)\s*:/i.test(msg)
+      ) {
+        const key =
+            current.key + " · " + msg.replace(/\s+/g, " ").slice(0, 400),
+          id = current.session + "|" + key,
+          same = groups.get(id);
+        groups.delete(current.id);
+        if (same) {
+          same.count++;
+          same.last = current.last;
+          current = same;
+        } else {
+          current.key = key;
+          current.id = id;
+          current.detail = true;
+          current.matches.push(
+            ...correlate(msg).slice(0, 40 - current.matches.length),
+          );
+          groups.set(id, current);
         }
         return;
       }
@@ -433,6 +471,7 @@ async function diagnose(paths, s, progress = () => {}) {
       if (category !== "Publication error" && /\bfatal\b/i.test(msg))
         severity = "High";
       current = {
+        id,
         key,
         category,
         severity,

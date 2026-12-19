@@ -38,6 +38,7 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
     engine = engineFor(game.id);
   const g = {
     ...game,
+    ...(a.wotc != null && { wotc: a.wotc }),
     version: game.version || a.version,
     builtins: engine.rules,
   };
@@ -502,6 +503,7 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
       logs: a.logs,
       vanilla: a.vanilla,
       userDir: a.userDir,
+      ...(a.wotc != null && { wotc: a.wotc }),
     };
   } finally {
     pool?.close();

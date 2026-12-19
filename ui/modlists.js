@@ -531,7 +531,11 @@ const ModLists = (() => {
         info = null;
         return render();
       case "start":
-        return call("launch-direct", { id: g.id, dir: g.dir, wotc: g.wotc });
+        return call("launch-direct", {
+          id: g.id,
+          dir: g.dir,
+          wotc: s?.wotc ?? g.wotc,
+        });
       case "steam":
         return call("launch", g.id);
     }

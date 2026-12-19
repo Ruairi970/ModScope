@@ -211,34 +211,45 @@ function arrange(mods, edges, pins, issue, invalid) {
   }
   let pos = [];
   result.forEach((x, i) => (pos[x] = i));
+  // One finding per pair, even when several rules (requires, loadAfter) ask
+  // for the same order.
+  let pairs = new Map();
   for (let e of active)
     if (!e.skipped && e.from > e.to) {
-      let a = mods[e.from],
-        b = mods[e.to],
-        why = e.policy + " • " + e.type;
-      issue(
-        "Order",
-        e.mandatory ? "Moderate" : "Low",
-        a.name + " should precede " + b.name,
-        [e.from, e.to],
-        "Preview the proposed order and test a duplicate playset. " + why,
-        "",
-        e.mandatory ? "Confirmed" : "Strong",
-        [e],
-      );
-      preview.push(
-        why +
-          " • " +
-          a.name +
-          " before " +
-          b.name +
-          " (" +
-          (pos[e.from] + 1) +
-          " → " +
-          (pos[e.to] + 1) +
-          ")",
-      );
+      let k = e.from + ">" + e.to;
+      if (!pairs.has(k)) pairs.set(k, []);
+      pairs.get(k).push(e);
     }
+  for (let edges of pairs.values()) {
+    let e = edges.find((x) => x.mandatory) || edges[0],
+      a = mods[e.from],
+      b = mods[e.to],
+      why = [...new Set(edges.map((x) => x.policy + " • " + x.type))].join(
+        "; ",
+      );
+    issue(
+      "Order",
+      e.mandatory ? "Moderate" : "Low",
+      a.name + " should precede " + b.name,
+      [e.from, e.to],
+      "Preview the proposed order and test a duplicate playset. " + why,
+      "",
+      e.mandatory ? "Confirmed" : "Strong",
+      edges,
+    );
+    preview.push(
+      why +
+        " • " +
+        a.name +
+        " before " +
+        b.name +
+        " (" +
+        (pos[e.from] + 1) +
+        " → " +
+        (pos[e.to] + 1) +
+        ")",
+    );
+  }
   if (!preview.length)
     preview.push(
       indices.length
@@ -335,19 +346,37 @@ function graph(g, mods, issue) {
           "Strong",
         );
     }
+    let game = g.version?.match(/^\d+\.\d+/)?.[0];
     if (
       g.id === "294100" &&
       m.supported &&
-      g.version &&
-      !m.supported.split(", ").includes(g.version.match(/^\d+\.\d+/)?.[0])
-    )
+      game &&
+      !m.supported.split(", ").includes(game)
+    ) {
+      // A mod that lists only older versions is a likely failure; one that skips
+      // the current version but lists newer ones is less certain.
+      const num = (v) => v.split(".").map(Number),
+        older = (v) => {
+          let [a, b] = num(v),
+            [c, d] = num(game);
+          return a < c || (a === c && b < d);
+        },
+        listed = m.supported.split(", ").filter((v) => /^\d+\.\d+$/.test(v)),
+        old = listed.length && listed.every(older);
       issue(
         "Version",
-        "Informational",
-        "Version not listed • " + m.supported,
+        old ? "Moderate" : "Low",
+        old
+          ? "Supports " + listed.join(", ") + " only; game is " + game
+          : "Doesn't list " + game + " • supports " + m.supported,
         [i],
-        "Check release notes and version folders.",
+        old
+          ? "This mod was not updated for " +
+              game +
+              ". Look for an updated version or a replacement, and test before a long game."
+          : "Check release notes and version folders.",
       );
+    }
     let sources = new Map();
     for (let r of rules) {
       if (

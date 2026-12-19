@@ -1140,7 +1140,11 @@ function crash() {
               select(
                 "detected",
                 detected.map((x) => date(x.time) + " " + x.file),
-                0,
+                // The newest error.log, where the game reports script errors.
+                Math.max(
+                  0,
+                  detected.findIndex((x) => /[\\/]error\.log$/i.test(x.file)),
+                ),
               ),
               btn("Analyse selected", "detected"),
             )
@@ -1190,8 +1194,10 @@ function crash() {
               ? '<p class="Moderate">Log analysis truncated. Inspect the source report.</p>'
               : "") +
             (a.errors.length ? pre(a.errors) : "") +
-            "Omitted lines beyond group limit: " +
-            a.dropped,
+            (a.dropped
+              ? "Omitted lines beyond group limit: " +
+                a.dropped.toLocaleString()
+              : ""),
         ) +
         row(input("search", "Search diagnostic messages", q)) +
         pager(rows.length) +
@@ -1582,7 +1588,7 @@ function settings() {
           }[g.id] || "",
         ) +
         (g.id === "268500"
-          ? `<label><input id="wotc" type="checkbox" ${g.wotc ? "checked" : ""}> XCOM 2 War of the Chosen paths</label>`
+          ? `<label><input id="wotc" type="checkbox" ${(s?.wotc ?? g.wotc) ? "checked" : ""}> XCOM 2 War of the Chosen paths${g.wotcManual ? "" : " <small>(detected)</small>"}</label>`
           : "") +
         "<small>Text limit in KiB per file (16–4096). Rescan after changing folders. A saved checklist overrides the activation file until Reset overrides.</small>",
     ) +
@@ -1941,7 +1947,11 @@ async function action(a, i) {
     case "apply":
       g.version = val("version");
       g.limit = Math.min(4096, Math.max(16, Number(val("limit")) || 1024));
-      g.wotc = $("#wotc")?.checked;
+      // War of the Chosen is detected; a changed box becomes the user's choice.
+      if ($("#wotc") && $("#wotc").checked !== !!(s?.wotc ?? g.wotc)) {
+        g.wotc = $("#wotc").checked;
+        g.wotcManual = true;
+      }
       return scan();
     case "envreport":
       return output(JSON.stringify(await job("envreport"), null, 2), "json");
@@ -2199,8 +2209,22 @@ async function action(a, i) {
         }, 5000);
       }
       return render();
-    case "detected":
-      return diagnose([detected[val("detected")].file]);
+    case "detected": {
+      // A crash folder's exception.txt is analysed with the file chosen from it.
+      let file = detected[val("detected")].file,
+        dir = file.replace(/[\\/][^\\/]*$/, ""),
+        extra = /crash/i.test(dir)
+          ? detected
+              .map((x) => x.file)
+              .filter(
+                (x) =>
+                  x !== file &&
+                  x.replace(/[\\/][^\\/]*$/, "") === dir &&
+                  /[\\/]exception\.txt$/i.test(x),
+              )
+          : [];
+      return diagnose([file, ...extra]);
+    }
     case "compareLogs": {
       let older = d.sessions[session + 1];
       if (!older) throw Error("No older session.");
