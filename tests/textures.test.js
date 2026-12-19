@@ -729,3 +729,134 @@ test("texconv setup: pinned hash, Windows only, own copy recorded", async () => 
   assert.match(encode.locate(data).problem, /changed/);
   assert.equal(encode.status(data, "linux").ready, false);
 });
+
+// ---- Phase 4: launch measurement and settings trial ----
+const measure = require("../core/textures/measure");
+const trial = require("../core/textures/settings");
+
+test("a measured launch ends after 60 s of idle CPU and keeps its peaks", () => {
+  let s = new measure.Session({
+      label: "baseline",
+      startedBy: "direct",
+      start: 0,
+    }),
+    t = 0,
+    cpu = 0,
+    done = false;
+  const tick = (busy, commit) => {
+    t += 2000;
+    cpu += busy * 2e7; // busy cores × 2 s in 100 ns units
+    return s.feed({ t, pid: 7, commit, ws: commit / 2, read: t * 1000, cpu });
+  };
+  assert.equal(s.feed({ t: 1000, none: true }), false);
+  for (let i = 0; i < 100; i++) tick(4, 10e9 + i * 1e7); // loading: 200 s
+  assert.equal(s.live().commitPeak, 10e9 + 99 * 1e7);
+  for (let i = 0; i < 40 && !done; i++) done = tick(0.1, 12e9); // menu
+  assert.ok(done);
+  let r = s.result();
+  assert.equal(r.ended, "idle");
+  assert.equal(r.timeToIdle, 200);
+  assert.equal(r.commitPeak, 12e9);
+  assert.equal(r.read, t * 1000);
+  // The game closing mid-load ends the run as exited.
+  let c = new measure.Session({ start: 0, startedBy: "wait" });
+  c.feed({ t: 2000, pid: 1, commit: 1, ws: 1, read: 1, cpu: 1 });
+  assert.equal(c.feed({ t: 4000, none: true }), true);
+  assert.equal(c.result().ended, "exited");
+  assert.throws(() => measure.sample({ platform: "linux" }), /Windows/);
+  let data = fs.mkdtempSync(j(require("os").tmpdir(), "lean-runs-"));
+  measure.keep(data, r);
+  assert.equal(measure.runs(data)[0].label, "baseline");
+  assert.deepEqual(measure.drop(data, r.id), []);
+});
+
+const SETTINGS =
+  '"Graphics"={\r\n\t"texture_quality"={\r\n\t\tversion=1\r\n\t\tvalue="high"\r\n\t}\r\n' +
+  '\t"texture_streaming"={ version=0 enabled=yes }\r\n' +
+  '\t"texture_streaming_cache"={ version=0 value=2048 }\r\n\t"shadow_quality"={ version=0 value="high" }\r\n}\r\n';
+
+test("settings trial changes only the chosen values and can restore", () => {
+  let root = fs.mkdtempSync(j(require("os").tmpdir(), "lean-set-")),
+    user = j(root, "user"),
+    data = j(root, "data"),
+    s = { userDir: { path: user } },
+    f = j(user, "pdx_settings.txt");
+  fs.mkdirSync(user);
+  fs.writeFileSync(f, SETTINGS);
+  let r = trial.read(s);
+  assert.deepEqual(r.values, {
+    texture_quality: "high",
+    texture_streaming: "yes",
+    texture_streaming_cache: "2048",
+  });
+  const idle = { isRunning: () => false };
+  assert.throws(
+    () =>
+      trial.apply(
+        s,
+        data,
+        { base: r.sha, changes: { texture_quality: "medium" } },
+        { isRunning: () => true },
+      ),
+    /Close/,
+  );
+  assert.throws(
+    () =>
+      trial.apply(
+        s,
+        data,
+        { base: "x", changes: { texture_quality: "medium" } },
+        idle,
+      ),
+    /changed since/,
+  );
+  assert.throws(
+    () =>
+      trial.apply(
+        s,
+        data,
+        { base: r.sha, changes: { texture_quality: "ultra" } },
+        idle,
+      ),
+    /Invalid/,
+  );
+  assert.throws(
+    () =>
+      trial.apply(
+        s,
+        data,
+        { base: r.sha, changes: { texture_streaming_cache: "99999" } },
+        idle,
+      ),
+    /whole number/,
+  );
+  let a = trial.apply(
+    s,
+    data,
+    {
+      base: r.sha,
+      changes: {
+        texture_quality: "medium",
+        texture_streaming: "no",
+        texture_streaming_cache: "1024",
+      },
+    },
+    idle,
+  );
+  assert.equal(
+    fs.readFileSync(f, "utf8"),
+    SETTINGS.replace('value="high"', 'value="medium"')
+      .replace("enabled=yes", "enabled=no")
+      .replace("value=2048", "value=1024"),
+  );
+  assert.ok(
+    fs
+      .readFileSync(f, "utf8")
+      .includes('"shadow_quality"={ version=0 value="high" }'),
+  );
+  let b = trial.backups(data);
+  assert.equal(b.length, 1);
+  trial.restore(s, data, { id: b[0].id, base: a.sha }, idle);
+  assert.equal(fs.readFileSync(f, "utf8"), SETTINGS);
+  assert.equal(trial.backups(data).length, 2, "restoring backs up first");
+});

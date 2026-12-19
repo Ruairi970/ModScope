@@ -12,7 +12,7 @@ const {
   { Worker } = require("worker_threads"),
   { read } = require("./core/discovery"),
   { EXPORT_TYPES, exportTarget, writeExport } = require("./core/exportfile");
-let win, active, lastExport;
+let win, active, lastExport, measuring;
 if (process.env.MODSCOPE_DATA)
   app.setPath("userData", process.env.MODSCOPE_DATA);
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -137,6 +137,27 @@ else
             .unref();
           return true;
         }
+        // Launch measurement (core/textures/measure). Runs here, beside jobs, for
+        // as long as the game takes to reach its menu.
+        case "measure-start":
+          return measureStart(data, arg || {});
+        case "measure-status": {
+          const m = require("./core/textures/measure");
+          return {
+            live: measuring?.session.live() || null,
+            last: measuring?.result || null,
+            runs: m.runs(data),
+            windows: process.platform === "win32",
+          };
+        }
+        case "measure-stop":
+          if (measuring && !measuring.result) {
+            measuring.session.end("stopped");
+            measuring.finish();
+          }
+          return measuring?.result || null;
+        case "measure-delete":
+          return require("./core/textures/measure").drop(data, String(arg));
         case "cancel":
           return active?.terminate();
         default:
@@ -179,7 +200,54 @@ else
       }
     });
   });
+function measureStart(data, { label, mode, g }) {
+  const m = require("./core/textures/measure");
+  if (measuring && !measuring.result) throw Error("A measurement is running.");
+  let proc = m.sample(),
+    session = new m.Session({
+      label: label || "Launch",
+      startedBy: mode === "wait" ? "wait" : mode,
+    });
+  let run = (measuring = { session, proc, result: null });
+  run.finish = () => {
+    if (run.result) return;
+    proc.kill();
+    run.result = session.result();
+    m.keep(data, run.result);
+  };
+  require("readline")
+    .createInterface({ input: proc.stdout })
+    .on("line", (line) => {
+      let x;
+      try {
+        x = JSON.parse(line);
+      } catch {
+        return;
+      }
+      if (session.feed(x)) run.finish();
+    });
+  proc.on("exit", () => {
+    session.end("stopped");
+    run.finish();
+  });
+  if (mode === "direct") {
+    let exe = require("./core/modlist").direct({
+      id: String(g?.id),
+      dir: String(g?.dir || ""),
+    });
+    if (!exe) {
+      run.finish();
+      throw Error("Game executable not found");
+    }
+    require("child_process")
+      .spawn(exe, [], { cwd: p.dirname(exe), detached: true, stdio: "ignore" })
+      .unref();
+  } else if (mode === "steam" && /^\d+$/.test(String(g?.id)))
+    shell.openExternal("steam://rungameid/" + g.id);
+  return session.live();
+}
 app.on("window-all-closed", () => {
+  measuring?.proc.kill();
   active?.terminate();
   app.quit();
 });

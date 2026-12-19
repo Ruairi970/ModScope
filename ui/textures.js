@@ -316,6 +316,143 @@ const Lean = (() => {
           : ""),
     );
   }
+  // ---- Phase 4: measure launches and try texture settings ----
+  const secs = (n) =>
+    n == null
+      ? "—"
+      : n >= 60
+        ? Math.floor(n / 60) + " min " + (n % 60) + " s"
+        : n + " s";
+  let poll = null;
+  function watch() {
+    clearTimeout(poll);
+    poll = setTimeout(async () => {
+      if (page !== 16 || !d?.lean) return;
+      let was = d.lean.measure?.live?.running;
+      d.lean.measure = await call("measure-status");
+      if (!busy) render();
+      if (d.lean.measure.live?.running) watch();
+      else if (was) toast("Measurement finished.");
+    }, 2000);
+  }
+  function measureView() {
+    let m = st().measure;
+    let live = m?.live;
+    let runs = m?.runs || [];
+    let label = esc(st().label || "");
+    let body =
+      "<p>Compare launches side by side: commit peak (the memory Windows must back with RAM or the page file), time until the game sits idle at the main menu, and how much it read from disk. ModScope samples ck3.exe every 2 seconds and stops after 60 seconds of idle CPU, when the game closes, or when you press Stop. It reads process counters only.</p>" +
+      (m && !m.windows
+        ? '<p class="Moderate">Measuring needs Windows.</p>'
+        : "") +
+      row(
+        `<input id="lean-label" aria-label="Run label" placeholder="Label, for example baseline or lean 2048" value="${label}">`,
+        live?.running
+          ? btn("Stop", "lean-measure-stop", "", "primary")
+          : btn("Start game and measure", "lean-measure", 0, "primary") +
+              btn("Measure when I start it", "lean-measure", 1),
+        btn("Refresh", "lean-measure-refresh"),
+      ) +
+      (live?.running
+        ? `<p>${esc(live.label)}: ${live.found ? "running for " + secs(live.elapsed) + ", commit peak " + size(live.commitPeak) + ", read " + size(live.read) + (live.idle ? ", idle for " + live.idle + " s" : "") : "waiting for ck3.exe…"}</p>`
+        : "") +
+      (runs.length
+        ? table(
+            [
+              "Run",
+              "Started",
+              "Ended",
+              "To idle",
+              "Commit peak",
+              "Working set peak",
+              "Read",
+              "",
+            ],
+            runs
+              .map((r, i) =>
+                tr([
+                  esc(r.label),
+                  esc(date(r.time)),
+                  esc(r.ended),
+                  esc(secs(r.timeToIdle)),
+                  size(r.commitPeak),
+                  size(r.wsPeak),
+                  size(r.read),
+                  btn("Delete", "lean-measure-delete", i),
+                ]),
+              )
+              .join(""),
+          )
+        : '<p class="muted">No runs yet. Measure a baseline without the lean mod first, then one with it.</p>');
+    return panel("Measure a launch", body);
+  }
+  function settingsView() {
+    let c = st().settings;
+    let body =
+      "<p>Try the game's own texture settings next to (or instead of) the lean mod. ModScope changes only these values in pdx_settings.txt, keeps every other byte, backs the file up first, and only while the game is closed.</p>" +
+      row(
+        btn(c ? "Read again" : "Read current settings", "lean-settings-read"),
+      );
+    if (c && !c.found)
+      body +=
+        "<p>pdx_settings.txt was not found in " +
+        esc(c.file) +
+        ". Start the game once first.</p>";
+    if (c?.found) {
+      let sel = (id, opts, v) =>
+        `<select id="${id}" aria-label="${id}">` +
+        opts
+          .map(
+            (o) =>
+              `<option value="${o}" ${o === v ? "selected" : ""}>${o}</option>`,
+          )
+          .join("") +
+        "</select>";
+      let v = c.values;
+      body +=
+        `<p class="muted">${esc(c.file)}</p>` +
+        (v.texture_quality != null
+          ? "<label>Texture quality " +
+            sel("lean-tq", ["low", "medium", "high"], v.texture_quality) +
+            "</label>"
+          : "<p>texture_quality is not in the file.</p>") +
+        (v.texture_streaming != null
+          ? "<label>Texture streaming " +
+            sel("lean-ts", ["yes", "no"], v.texture_streaming) +
+            "</label>"
+          : "") +
+        (v.texture_streaming_cache != null
+          ? `<label>Texture streaming cache (MB) <input id="lean-tc" aria-label="Texture streaming cache" value="${esc(v.texture_streaming_cache)}"></label>`
+          : "") +
+        row(btn("Apply", "lean-settings-apply", "", "primary")) +
+        (c.backups?.length
+          ? "<details><summary>Backups (" +
+            c.backups.length +
+            ")</summary>" +
+            c.backups
+              .slice(0, 20)
+              .map((b, i) =>
+                row(
+                  '<span class="grow">' +
+                    esc(
+                      date(b.time) +
+                        " · " +
+                        b.label +
+                        " · " +
+                        Object.entries(b.values)
+                          .map(([k, x]) => k + "=" + x)
+                          .join(", "),
+                    ) +
+                    "</span>",
+                  btn("Restore", "lean-settings-restore", i),
+                ),
+              )
+              .join("") +
+            "</details>"
+          : "");
+    }
+    return panel("Texture settings trial", body);
+  }
   function view() {
     const intro =
       "<p>Most of the memory Crusader Kings III needs while it loads goes to textures. Lean textures builds a separate mod, loaded last, with smaller copies of the heaviest textures at the same paths, so the game reads those instead. Every mod keeps working; no original file is edited. Textures carry no game state, so turning the mod on or off never affects saves.</p>" +
@@ -348,7 +485,10 @@ const Lean = (() => {
           p ? btn("Export JSON", "lean-export", 1) : "",
         ),
     );
-    if (!p) return head + resultView() + statusView();
+    if (!p)
+      return (
+        head + resultView() + statusView() + measureView() + settingsView()
+      );
     return (
       head +
       resultView() +
@@ -396,6 +536,7 @@ const Lean = (() => {
     if (a === "plan") {
       x.plan = await job("textures-plan", { s: lite() });
       x.texconv = await job("textures-texconv");
+      x.measure = await call("measure-status");
       await persist();
       render();
       return toast(
@@ -531,6 +672,75 @@ const Lean = (() => {
       await persist();
       render();
       return toast("texconv is ready.");
+    }
+    if (a === "measure") {
+      x.label =
+        $("#lean-label")?.value.trim() ||
+        (x.measure?.runs?.length
+          ? "Run " + (x.measure.runs.length + 1)
+          : "Baseline");
+      await call("measure-start", {
+        label: x.label,
+        mode: i === 1 ? "wait" : "direct",
+        g: { id: g.id, dir: g.dir },
+      });
+      x.measure = await call("measure-status");
+      render();
+      watch();
+      return toast(
+        i === 1
+          ? "Start the game now. ModScope is watching for ck3.exe."
+          : "Game started. Measuring.",
+      );
+    }
+    if (a === "measure-stop") {
+      await call("measure-stop");
+      x.measure = await call("measure-status");
+      return render();
+    }
+    if (a === "measure-refresh") {
+      x.measure = await call("measure-status");
+      if (x.measure.live?.running) watch();
+      return render();
+    }
+    if (a === "measure-delete") {
+      await call("measure-delete", x.measure.runs[i].id);
+      x.measure = await call("measure-status");
+      return render();
+    }
+    if (a === "settings-read") {
+      x.settings = await job("settings-read", { s: lite() });
+      return render();
+    }
+    if (a === "settings-apply") {
+      let changes = {},
+        v = x.settings.values;
+      if ($("#lean-tq") && $("#lean-tq").value !== v.texture_quality)
+        changes.texture_quality = $("#lean-tq").value;
+      if ($("#lean-ts") && $("#lean-ts").value !== v.texture_streaming)
+        changes.texture_streaming = $("#lean-ts").value;
+      if (
+        $("#lean-tc") &&
+        $("#lean-tc").value.trim() !== v.texture_streaming_cache
+      )
+        changes.texture_streaming_cache = $("#lean-tc").value.trim();
+      if (!Object.keys(changes).length) return toast("Nothing changed.");
+      await job("settings-apply", {
+        s: lite(),
+        path: { base: x.settings.sha, changes },
+      });
+      x.settings = await job("settings-read", { s: lite() });
+      render();
+      return toast("Settings saved. A backup was made first.");
+    }
+    if (a === "settings-restore") {
+      await job("settings-restore", {
+        s: lite(),
+        path: { id: x.settings.backups[i].id, base: x.settings.sha },
+      });
+      x.settings = await job("settings-read", { s: lite() });
+      render();
+      return toast("Settings restored.");
     }
     if (a === "export" && x.plan)
       return output(

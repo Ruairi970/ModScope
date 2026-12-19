@@ -18,7 +18,9 @@ ModScope opens with a short setup screen the first time you run it:
 
 After the scan, the dashboard shows what to review. To investigate a crash, select **Investigate a problem** and follow the guided steps ([how the guided investigation works](STAGE_1A.md)). You can rerun setup from **Settings → Game Library**. The [full walkthrough](docs/Guide.md) covers every page in detail.
 
-> ModScope reads files. The one exception is **Mods → Backups & testing**, which changes the game's mod list file when you press Apply or Restore, after backing it up. Test any change in a copy of your saves. [Learn more](docs/Limitations.md)
+> ModScope reads files. The exceptions all wait for your click: **Mods → Backups & testing** changes the game's mod list file when you press Apply or Restore, after backing it up; the experimental **Patch Builder** and **Lean textures** write new mods only into a folder you choose, outside your mods, game and launcher folders; and the Lean textures settings trial changes three texture values in CK3's `pdx_settings.txt` after backing it up. Test any change in a copy of your saves. [Learn more](docs/Limitations.md)
+
+For a large Crusader Kings III collection that runs out of memory while loading, see [Lean textures](docs/Lean-Textures.md): a generated override mod with smaller copies of the heaviest textures, plus a launch measurement to check the result.
 
 ## Build from source
 

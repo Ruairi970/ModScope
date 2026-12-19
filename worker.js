@@ -76,6 +76,26 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
         require("path").dirname(db),
         path,
       );
+    // Texture settings trial (core/textures/settings). `path` carries the request.
+    case "settings-read":
+      return {
+        ...require("./core/textures/settings").read(s),
+        backups: require("./core/textures/settings").backups(
+          require("path").dirname(db),
+        ),
+      };
+    case "settings-apply":
+      return require("./core/textures/settings").apply(
+        s,
+        require("path").dirname(db),
+        path,
+      );
+    case "settings-restore":
+      return require("./core/textures/settings").restore(
+        s,
+        require("path").dirname(db),
+        path,
+      );
     // Mod list backups and quick test switching (core/modlist). `path` carries the request.
     // Listing runs in desktop.js so it never blocks a job.
     case "modlist-backup":
