@@ -128,15 +128,15 @@ function find(parsed, name, defines) {
 }
 // @variables a definition uses, with their values in its file.
 function vars(parsed, item) {
+  let toks = deep.tokens(item.src, item.start, item.end).map((t) => t[0]);
+  // Inline maths (@[ a * 2 ]) names variables without their @: keep them all.
+  let maths = toks.some((t) => t.startsWith("@["));
   let used = new Set(
-    deep
-      .tokens(item.src, item.start, item.end)
-      .map((t) => t[0].match(/^@([A-Za-z_][\w]*)/)?.[1])
-      .filter(Boolean),
+    toks.map((t) => t.match(/^@([A-Za-z_][\w]*)/)?.[1]).filter(Boolean),
   );
   let out = new Map();
   for (let x of parsed.items)
-    if (x.key?.startsWith("@") && used.has(x.key.slice(1)))
+    if (x.key?.startsWith("@") && (maths || used.has(x.key.slice(1))))
       out.set(x.key, { norm: x.norm, text: x.src.slice(x.start, x.end) });
   let missing = [...used].filter((v) => !out.has("@" + v));
   return { map: out, missing };
@@ -753,9 +753,18 @@ function readBack(text, defines) {
   return out;
 }
 // A source copy's definition text, re-read from disk (for the coverage check).
+// Parsed files, keyed by path, size and modification time, so a build that
+// checks hundreds of objects from the same files parses each file once.
+const parsedCache = new Map();
 function sourceText(file, op) {
-  let { text } = readText(file, op.meta.root + "/x.txt", MAX_FILE);
-  let hit = find({ items: deep.tree(text) }, op.meta.name, op.meta.defines);
+  let st = fs.statSync(file),
+    k = file + "|" + st.size + "|" + st.mtimeMs;
+  if (!parsedCache.has(k)) {
+    if (parsedCache.size > 400) parsedCache.clear();
+    let { text } = readText(file, op.meta.root + "/x.txt", MAX_FILE);
+    parsedCache.set(k, { items: deep.tree(text) });
+  }
+  let hit = find(parsedCache.get(k), op.meta.name, op.meta.defines);
   return hit ? hit.item.src.slice(hit.item.start, hit.item.end) : null;
 }
 module.exports = {

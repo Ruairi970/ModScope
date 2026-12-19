@@ -457,7 +457,13 @@ function explain(op) {
 function trim(plan) {
   return {
     ...plan,
-    objects: (plan.objects || []).slice(0, 3000),
+    objects: (plan.objects || []).slice(0, 3000).map((x) => ({
+      ...x,
+      defs:
+        x.defs.length > 12
+          ? [...x.defs.slice(0, 12), "and " + (x.defs.length - 12) + " more"]
+          : x.defs,
+    })),
     ops: plan.ops.map(({ entries, ...op }) => ({
       ...op,
       counts: {

@@ -10,6 +10,7 @@ Patch Builder for Crusader Kings III: object level, field level, checked against
 - **Stricter checks before a patch is offered:** UTF-8 with BOM on every file (title and province history without a BOM are now read as Windows-1252, as the game does), balanced braces, safe file names, localisation names and headers, `supported_version` matching the game, no references that the source files did not already have, the patch's object files loading last, and the rescan confirming the patch's copy wins each object.
 - **Optional ck3-tiger run.** Point ModScope at your own ck3-tiger executable and each build is validated in your playset's context; structural problems in the patch fail the build.
 - **Review:** each operation shows what each mod changed, what the patch keeps, why its tier, and a diff from what the game uses now.
+- The scan now also compares definitions in 17 more CK3 database folders (character interactions, casus belli, schemes, men-at-arms, governments, perks, opinion modifiers, important actions, council tasks, court positions, nicknames, holdings, factions, dynasty legacies, story cycles, vassal contracts, game rules), so their cross-file conflicts are reported and can be patched.
 - Fixes: sibling submods ("AGOT Submod A", "AGOT Submod B") no longer count as compatches for each other because they share their parent's name; `color = rgb { … }` values no longer stop a file from merging.
 
 Tick Lab (Crusader Kings III)

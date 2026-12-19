@@ -559,10 +559,11 @@ function build(s, g, review, opts = {}) {
     if (full.game === "ck3") {
       let sources = new Map();
       for (let { op } of chosen) {
-        if (!sources.has(op.out)) sources.set(op.out, []);
+        if (!sources.has(op.out)) sources.set(op.out, new Map());
         for (let x of [...op.inputs, ...(op.base ? [op.base] : [])])
-          sources.get(op.out).push({ file: x.file, path: op.out });
+          sources.get(op.out).set(x.file, { file: x.file, path: op.out });
       }
+      for (let [k, v] of sources) sources.set(k, [...v.values()]);
       checks.push(
         ...validate.check({
           files: out.files,
