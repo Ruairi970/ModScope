@@ -726,7 +726,7 @@ function finding(f) {
     esc(f.title) +
     "</h3><small>" +
     few(f.ids) +
-    (f.file ? " · " + esc(f.file) : "") +
+    (f.file ? " · " + esc(f.shown || f.file) : "") +
     "</small><div>" +
     esc(f.action) +
     "</div>" +
@@ -1952,8 +1952,9 @@ function inspect(i) {
       info("Next step", f.action) +
       info(
         "Before making changes",
+        // Scans before Phase 6 stored this on every finding (core/evidence.js RISK).
         f.risk ||
-          "Changing providers can affect saves. Verify in a duplicate playset.",
+          "Changing providers or order may invalidate a save. Verify the same scenario in a duplicate playset with a copied save.",
       ) +
       table(
         ["Mod", "Position", "Activation"],
@@ -1972,7 +1973,7 @@ function inspect(i) {
           })
           .join(""),
       ) +
-      (f.file ? "<p>" + esc(f.file) + "</p>" : "") +
+      (f.file ? "<p>" + esc(f.shown || f.file) + "</p>" : "") +
       (comparing.length >= 2
         ? "<p>Compare loose text providers up to 256 KiB. The base file may be absent.</p>" +
           row(

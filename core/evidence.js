@@ -23,6 +23,38 @@ const impact = {
   Coverage: "Some rules could not be evaluated.",
 };
 const levels = ["Critical", "High", "Moderate", "Low", "Informational"];
+// Shown in the Evidence dialog for every finding. Kept here, not on each finding.
+const RISK =
+  "Changing providers or order may invalidate a save. Verify the same scenario in a duplicate playset with a copied save.";
+// Definitions rows are most of a scan result (46 of 60 MB on 128 overlapping
+// mods). What is stored: no parser flags, the kind only where it differs from the
+// first row, a 16-hex value, and the sample text only for the first row
+// of each distinct value (at most 4). Every row keeps its key: the Patch Builder
+// filters rows by it. The finding id is still computed from the
+// full rows, so labels and reviews keep matching. Rows are copied, never changed:
+// the analysis keeps using the originals.
+const DROP = new Set(["ck3", "engine", "archive"]);
+function slim(rows) {
+  if (!Array.isArray(rows) || !rows.length) return rows;
+  const first = rows[0],
+    samples = new Set();
+  return rows.map((x, n) => {
+    if (!x || typeof x !== "object") return x;
+    const o = {};
+    for (const k in x) {
+      if (DROP.has(k)) continue;
+      if (n && k === "kind" && x[k] === first?.kind) continue;
+      o[k] = x[k];
+    }
+    if (typeof o.val === "string" && o.val.length === 64)
+      o.val = o.val.slice(0, 16);
+    if ("sample" in o) {
+      if (samples.has(o.val) || samples.size >= 4) delete o.sample;
+      else samples.add(o.val);
+    }
+    return o;
+  });
+}
 function collector(g, mods) {
   const findings = [],
     buckets = levels.map(() => []),
@@ -120,9 +152,8 @@ function collector(g, mods) {
       action,
       file,
       strength,
-      details,
-      game: g.name || g.id,
-      version: g.version || "Unknown",
+      details: category === "Definitions" ? slim(details) : details,
+      ...(extra.shown && extra.shown !== file && { shown: extra.shown }),
       scope,
       automatic: false,
       rule,
@@ -133,7 +164,12 @@ function collector(g, mods) {
         [
           title,
           file,
-          entries.map((m) => m.name + " (" + (m.pos ?? "?") + ")").join(", "),
+          // The first 8 providers; the mod table in the dialog lists them all.
+          entries
+            .slice(0, 8)
+            .map((m) => m.name + " (" + (m.pos ?? "?") + ")")
+            .join(", ") +
+            (entries.length > 8 ? " +" + (entries.length - 8) + " more" : ""),
         ]
           .filter(Boolean)
           .join(" · "),
@@ -143,7 +179,6 @@ function collector(g, mods) {
           ? "No failure established from this observation."
           : impact[category] ||
             "This feature may behave differently at runtime."),
-      risk: "Changing providers or order may invalidate a save. Verify the same scenario in a duplicate playset with a copied save.",
     });
   }
   function summarize() {
@@ -179,4 +214,4 @@ function collector(g, mods) {
   }
   return { issue, summarize };
 }
-module.exports = { collector };
+module.exports = { collector, slim, RISK };

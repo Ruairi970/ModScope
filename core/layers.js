@@ -111,7 +111,9 @@ function fileAnalysis({ g, a, mods, db, issue, order }) {
       path,
       "Confirmed",
       group,
-      { rule: "files.sha256", expected },
+      // The path as the first provider spells it, for display. `path` stays
+      // lower case for matching.
+      { rule: "files.sha256", expected, shown: [...distinct][0] },
     );
   }
 }

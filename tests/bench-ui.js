@@ -112,8 +112,8 @@ const mb = (x) => +(Buffer.byteLength(x) / 1048576).toFixed(1);
   // Regression guard. Limits leave room for slower machines.
   if (process.argv.includes("--check")) {
     const over = Object.entries({
-      shippedMB: 60,
-      cloneMs: 400,
+      shippedMB: 25,
+      cloneMs: 200,
       smallSaveMs: 100,
       findingsRenderMs: 500,
       startupFirstDrawS: 1,
