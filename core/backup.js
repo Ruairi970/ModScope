@@ -24,8 +24,17 @@ function backup(mods, parent, progress) {
     )
       throw Error("Choose a destination outside all source folders.");
   }
-  let dir = fs.mkdtempSync(p.join(root, "ModScope-Archive-")),
-    data = [],
+  let dir = fs.mkdtempSync(p.join(root, "ModScope-Archive-"));
+  try {
+    return archive(mods, dir, progress);
+  } catch (e) {
+    // Never leave a partial archive that looks like a usable backup.
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+}
+function archive(mods, dir, progress) {
+  let data = [],
     errors = [];
   // Copying and verifying costs about one 4 KiB block per file plus its bytes.
   const cost = (size) => 4096 + size,

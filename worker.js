@@ -1,7 +1,6 @@
+// Each job loads only the modules its case needs (small jobs start faster).
 const { parentPort, workerData } = require("worker_threads"),
-  d = require("./core/diagnostics"),
-  { scan } = require("./core/scan"),
-  { discover } = require("./core/discovery");
+  d = () => require("./core/diagnostics");
 async function run({ op, g, path, db, s, deep, ironyPath }) {
   let progress = (x) => parentPort.postMessage({ progress: x });
   // Log analysis and Tick Lab read the scan's owner/index lookups, which stay in
@@ -14,7 +13,7 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
     case "restore":
       return require("./core/backup").restore(path[0], path[1], progress);
     case "discover": {
-      const r = discover(path),
+      const r = require("./core/discovery").discover(path),
         { specs } = require("./core/adapters");
       for (const x of r.games) x.supported = x.id in specs;
       return r;
@@ -22,17 +21,17 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
     case "scan":
       return {
         __json: require("./core/store").ship(
-          await scan(g, db, deep, progress),
+          await require("./core/scan").scan(g, db, deep, progress),
           db,
           g.dir,
         ),
       };
     case "logs":
-      return d.logs(path);
+      return d().logs(path);
     case "diagnose":
-      return d.diagnose(path, s, progress);
+      return d().diagnose(path, s, progress);
     case "save":
-      return d.saveInfo(path, s, g);
+      return d().saveInfo(path, s, g);
     case "envreport":
       return require("./core/envreport").build(g, { ironyPath });
     case "rules":
@@ -147,4 +146,8 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
 }
 run(workerData)
   .then((result) => parentPort.postMessage({ result }))
-  .catch((e) => parentPort.postMessage({ error: e.message }));
+  .catch((e) =>
+    parentPort.postMessage({
+      error: e?.message || String(e) || "Unknown error",
+    }),
+  );

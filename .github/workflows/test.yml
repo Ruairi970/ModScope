@@ -1,0 +1,37 @@
+# Runs every test on pull requests and pushes to main: the unit tests (npm
+# test, which also runs livefixes and the Collector tests), the formatting
+# check and the Electron UI tests under a virtual display.
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb
+
+      - run: npm ci
+
+      - run: npm run check
+
+      - run: npm test
+
+      - run: npm run accuracy
+
+      - name: UI tests
+        run: xvfb-run -a npm run test:ui
+
+      - name: UI error sweep
+        run: npx playwright-core install --with-deps chromium && node tests/ui-errors.js

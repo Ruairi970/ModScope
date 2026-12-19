@@ -42,13 +42,40 @@ function expected(sums, file) {
   return null;
 }
 
+// Earlier update downloads: the installer runs from its temp folder, so a
+// folder can only be removed on a later start, once that install has finished.
+function clean(tmp = os.tmpdir(), now = Date.now()) {
+  let n = 0;
+  for (const name of fs.readdirSync(tmp))
+    if (name.startsWith("modscope-update-"))
+      try {
+        const dir = p.join(tmp, name);
+        if (now - fs.statSync(dir).mtimeMs < 3600e3) continue;
+        fs.rmSync(dir, { recursive: true, force: true });
+        n++;
+      } catch {}
+  return n;
+}
+
+// Waits while busy() names a running write (a mod list change or a build),
+// so the update never cuts one off half way.
+async function idle(
+  busy,
+  wait = (ms) => new Promise((r) => setTimeout(r, ms)),
+) {
+  while (busy?.()) await wait(1000);
+}
+
 // Installed copies have the uninstaller next to ModScope.exe; portable ones do not.
 const installed = (exe) =>
   fs.existsSync(p.join(p.dirname(exe), "Uninstall.exe"));
 
-function start({ app, dialog, shell, net }, getWindow) {
+function start({ app, dialog, shell, net }, getWindow, busy) {
   if (!app.isPackaged || process.platform !== "win32") return;
   if (process.env.MODSCOPE_NO_UPDATE) return;
+  try {
+    clean();
+  } catch {}
   const get = (url) =>
     net.fetch(url, {
       headers: {
@@ -76,7 +103,7 @@ function start({ app, dialog, shell, net }, getWindow) {
         "." +
         (offer.notes ? "\n\n" + offer.notes : "") +
         (canInstall
-          ? "\n\nModScope will close, install the update and reopen. Any running scan stops; its last complete results are kept."
+          ? "\n\nModScope will close, install the update and reopen. Any running scan stops; its last complete results are kept. A mod list change or build that is running finishes first."
           : "\n\nThis is the portable copy, so download the new version from the release page."),
       buttons: [canInstall ? "Update now" : "Open release page", "Later"],
       defaultId: 0,
@@ -90,17 +117,24 @@ function start({ app, dialog, shell, net }, getWindow) {
         if (!r.ok) throw Error("Download failed (" + r.status + ")");
         return r.arrayBuffer();
       }),
-      get(offer.sums).then((r) => r.text()),
+      get(offer.sums).then((r) => {
+        if (!r.ok) throw Error("Checksum download failed (" + r.status + ")");
+        return r.text();
+      }),
     ]);
     const data = Buffer.from(setup),
       hash = crypto.createHash("sha256").update(data).digest("hex");
     if (hash !== expected(sums, SETUP))
       throw Error("The downloaded installer did not match its SHA256 sum.");
-    const file = p.join(
-      fs.mkdtempSync(p.join(os.tmpdir(), "modscope-update-")),
-      SETUP,
-    );
-    fs.writeFileSync(file, data);
+    const dir = fs.mkdtempSync(p.join(os.tmpdir(), "modscope-update-")),
+      file = p.join(dir, SETUP);
+    try {
+      fs.writeFileSync(file, data);
+    } catch (e) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      throw e;
+    }
+    await idle(busy);
     // /S runs silently; /RELAUNCH reopens ModScope when the install finishes.
     spawn(file, ["/S", "/RELAUNCH"], {
       detached: true,
@@ -126,4 +160,4 @@ function start({ app, dialog, shell, net }, getWindow) {
   );
 }
 
-module.exports = { start, pick, expected };
+module.exports = { start, pick, expected, clean, idle };

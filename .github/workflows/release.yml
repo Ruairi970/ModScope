@@ -4,6 +4,10 @@
 #
 # Release version = major.minor from package.json + this workflow's run number,
 # e.g. 0.3.42. Bump major or minor in package.json for a bigger release.
+# GITHUB_RUN_NUMBER belongs to this workflow: renaming, recreating or deleting
+# it restarts the count at 1, and installed copies (semver.gt in updater.js)
+# would then see every new release as older. Bump the minor version in
+# package.json whenever that happens.
 name: Release
 
 on:

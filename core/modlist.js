@@ -56,7 +56,11 @@ const FORMATS = {
       let active = [],
         found = false;
       for (let x of ini(t)) {
-        if (lower(x.k) !== "activemods") continue;
+        if (
+          lower(x.k) !== "activemods" ||
+          lower(x.section) !== "engine.xcommodoptions"
+        )
+          continue;
         found = true;
         if (x.op === "!") active = [];
         else if (x.op === "-")
@@ -76,15 +80,20 @@ const FORMATS = {
         lines = t.split(/\r?\n/),
         quoted = /ActiveMods\s*=\s*"/i.test(t),
         out = [],
-        at = -1;
+        at = -1,
+        inside = false;
       for (let x of lines) {
         let s = x.trim();
-        if (/^[+.!-]?ActiveMods\s*=/i.test(s)) {
+        if (/^\[.*\]$/.test(s))
+          inside = /^\[Engine\.XComModOptions\]$/i.test(s);
+        // Only the mod options section is ours; other sections stay as written.
+        if (inside && /^[+.!-]?ActiveMods\s*=/i.test(s)) {
           if (at < 0) at = out.length;
           continue;
         }
         out.push(x);
-        if (at < 0 && /^\[Engine\.XComModOptions\]$/i.test(s)) at = out.length;
+        if (at < 0 && inside && /^\[Engine\.XComModOptions\]$/i.test(s))
+          at = out.length;
       }
       if (at < 0) throw Error("No [Engine.XComModOptions] section");
       out.splice(
@@ -307,6 +316,17 @@ function snapshot(g, data, s, label, kind = "manual") {
         fs.rmSync(p.join(dir, old.id + ".json"), { force: true });
   return b;
 }
+// A cancelled job can stop between the temp write and the rename; remove those
+// leftovers (only ModScope's own "<file>.modscope-xxxxxx" names) next time.
+function sweep(file) {
+  let dir = p.dirname(file),
+    base = p.basename(file) + ".modscope-";
+  try {
+    for (let x of fs.readdirSync(dir))
+      if (x.startsWith(base) && /^[0-9a-f]{6}$/.test(x.slice(base.length)))
+        fs.rmSync(p.join(dir, x), { force: true });
+  } catch {}
+}
 // Replace the file only if it still matches what the user looked at.
 function replace(file, base, bytes) {
   let now = sha(fs.readFileSync(file));
@@ -314,6 +334,7 @@ function replace(file, base, bytes) {
     throw Error(
       "The mod list changed since ModScope last read it. Refresh and try again.",
     );
+  sweep(file);
   let tmp = file + ".modscope-" + crypto.randomBytes(3).toString("hex");
   let fd = fs.openSync(tmp, "wx");
   try {

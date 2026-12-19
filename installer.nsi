@@ -10,8 +10,9 @@ UninstPage uninstConfirm
 UninstPage instfiles
 Section
 SetOutPath "$INSTDIR"
-; An update starts while the old ModScope is closing. Wait (up to 15 s) for it
-; to exit so its files can be replaced, then drop the old app code first.
+; An update starts while the old ModScope is closing. Wait (up to 2 minutes)
+; for it to exit so its files can be replaced, then drop the old app code. If it
+; is still running, stop without changing anything: the old copy keeps working.
 StrCpy $0 0
 wait:
 IfFileExists "$INSTDIR\ModScope.exe" 0 copy
@@ -19,13 +20,18 @@ ClearErrors
 FileOpen $1 "$INSTDIR\ModScope.exe" a
 IfErrors 0 free
 IntOp $0 $0 + 1
-IntCmp $0 30 copy
+IntCmp $0 240 busy
 Sleep 500
 Goto wait
+busy:
+MessageBox MB_OK|MB_ICONEXCLAMATION "ModScope is still running, so it was not updated. Close it and run the installer again." /SD IDOK
+Abort
 free:
 FileClose $1
 copy:
 RMDir /r "$INSTDIR\resources\app"
+; Older builds shipped every locale pack; only English ones are installed now.
+RMDir /r "$INSTDIR\locales"
 File /r "${SRC}/*"
 WriteUninstaller "$INSTDIR\Uninstall.exe"
 CreateShortcut "$SMPROGRAMS\ModScope.lnk" "$INSTDIR\ModScope.exe"

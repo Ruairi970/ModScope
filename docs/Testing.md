@@ -13,6 +13,8 @@ Run from the source folder with Node 24 and npm. The checked environment used No
 | `npm run performance -- results.json` | Six generated sizes. Records scanner duration, RSS, CPU, timer drift and cache hits. Use a fresh filename |
 | `npm run build` | Cross-package using the tools and environment variables in [README](../README.md). Check ZIP integrity with `unzip -tq` and compare distributed hashes before installation |
 
+`npm test` also runs `tests/livefixes.test.js` and the Collector tests (`collector/test.js`). The **Test** workflow (`.github/workflows/test.yml`) runs on every pull request and push to main: `npm run check`, `npm test`, `npm run accuracy`, `xvfb-run -a npm run test:ui` and `tests/ui-errors.js`. Set `CHROMIUM_PATH` to point `tests/ui-errors.js` at a Chromium binary that is already installed.
+
 The UI test drives the real renderer, preload bridge, IPC and workers through Playwright. Native file dialog selections are redirected. It exercises empty discovery, manual paths, a missing folder, a 150-mod synthetic CK3 list, missing and broken inputs, rejected and accepted checklist imports, progress, order preview, evidence, graph, diff, filtering, log grouping, symptoms, snapshots, JSON report privacy, process restart and cancellation. The original activation file is checked byte-for-byte. Screenshots are captured at 1366×768 and 1920×1080. Use MODSCOPE_SHOTS to retain them and TEST_APP to point at a staged resources/app directory. No game, mod scripts or mod binaries are executed.
 
 ## Stage 1A

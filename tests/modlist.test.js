@@ -146,6 +146,33 @@ test("XCOM 2: ActiveMods lines rewritten in place, other settings kept", async (
   assert.equal(ml.list(g, data, s).backups.length, 0);
 });
 
+test("XCOM 2: ActiveMods in other sections are left alone; stale temp files are swept", async () => {
+  const root = tmp(),
+    dir = j(root, "game"),
+    user = j(root, "user"),
+    data = tmp(),
+    db = j(root, "index.db");
+  for (let n of ["Alpha", "Beta"])
+    put(j(dir, "XComGame/Mods", n, n + ".XComMod"), "[mod]\nTitle=" + n);
+  const file = j(user, "XComGame/Config/XComModOptions.ini");
+  put(
+    file,
+    "[Other.Section]\nActiveMods=Keep\n[Engine.XComModOptions]\nActiveMods=Alpha\nActiveMods=Beta\n",
+  );
+  put(file + ".modscope-a1b2c3", "left by a cancelled write");
+  put(file + ".modscope-notours", "not ModScope's name");
+  const g = { id: "268500", name: "XCOM 2", dir, user };
+  let s = await scan(g, db);
+  let l = ml.list(g, data, s);
+  ml.apply(g, data, s, { ids: [by(s, "Beta")], base: l.sha });
+  assert.equal(
+    fs.readFileSync(file, "utf8"),
+    "[Other.Section]\nActiveMods=Keep\n[Engine.XComModOptions]\nActiveMods=Beta\n",
+  );
+  assert.ok(!fs.existsSync(file + ".modscope-a1b2c3"));
+  assert.ok(fs.existsSync(file + ".modscope-notours"));
+});
+
 test("Unsupported game: backups work, switching is refused", async () => {
   const root = tmp(),
     data = tmp(),
