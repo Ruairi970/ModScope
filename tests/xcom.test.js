@@ -309,3 +309,50 @@ if (process.env.XCOM_PUBLIC_DIR) {
     assert.equal(s.mods.filter((m) => m.workshop === "1134256495").length, 1);
   });
 }
+
+test("War of the Chosen is detected from the game folder; Settings can override", async () => {
+  const os = require("os"),
+    root = fs.mkdtempSync(join(os.tmpdir(), "ms-wotc-")),
+    dir = join(root, "XCOM 2"),
+    docs = join(root, "Documents"),
+    put = (f, t) => {
+      fs.mkdirSync(require("path").dirname(f), { recursive: true });
+      fs.writeFileSync(f, t);
+    };
+  for (const id of ["ClassA", "ClassB"])
+    put(
+      join(dir, "XCom2-WarOfTheChosen/XComGame/Mods", id, id + ".XComMod"),
+      "[mod]\nTitle=" + id + "\nRequiresXPack=true",
+    );
+  put(
+    join(
+      docs,
+      "My Games/XCOM2 War of the Chosen/XComGame/Config/XComModOptions.ini",
+    ),
+    "[Engine.XComModOptions]\nActiveMods=ClassA\nActiveMods=ClassB\n",
+  );
+  const { scan } = require("../core/scan"),
+    db = join(root, "index.db");
+  let s = await scan({ id: "268500", dir, docs }, db);
+  assert.equal(s.wotc, true);
+  assert.deepEqual(
+    s.mods.map((m) => m.enabled),
+    [true, true],
+  );
+  assert.ok(
+    !s.findings.some((f) => /Requires War of the Chosen/.test(f.title)),
+  );
+  // A user who chose plain XCOM 2 in Settings keeps that choice.
+  let plain = await scan(
+    { id: "268500", dir, docs, wotc: false, wotcManual: true },
+    db,
+  );
+  assert.equal(plain.wotc, false);
+  // Only the WOTC user folder exists: WOTC is assumed too.
+  fs.rmSync(join(dir, "XCom2-WarOfTheChosen/XComGame"), { recursive: true });
+  const { wotcOf } = require("../core/adapters");
+  assert.equal(wotcOf({ id: "268500", dir, docs }), true);
+  fs.mkdirSync(join(docs, "My Games/XCOM2"), { recursive: true });
+  assert.equal(wotcOf({ id: "268500", dir, docs }), false);
+  fs.rmSync(root, { recursive: true });
+});

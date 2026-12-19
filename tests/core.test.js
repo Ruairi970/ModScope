@@ -335,3 +335,103 @@ test("permission and lock errors are surfaced without destroying data", async ()
   }
   assert.equal(fs.readFileSync(source, "utf8"), "test = 1");
 });
+test("RimWorld Player.log: the Unity engine version is not the game version", async () => {
+  const f = fixture(),
+    log = j(f.root, "Player.log");
+  f.put(
+    log,
+    "Mono path[0] = 'C:/RimWorld/RimWorldWin64_Data/Managed'\nInitialize engine version: 2022.3.35f1 (011206c7a712)\nRimWorld 1.5.4104 rev435\nException in Verse.Root: NullReferenceException\n",
+  );
+  const s = { mods: [], findings: [], gameId: "294100" };
+  let a = await diagnose([log], { ...s, version: "1.5.4104" });
+  assert.equal(a.sessions[0].version, "1.5.4104");
+  assert.ok(!a.groups.some((x) => x.category === "Game version mismatch"));
+  a = await diagnose([log], { ...s, version: "1.4.3901" });
+  assert.match(
+    a.groups.find((x) => x.category === "Game version mismatch").key,
+    /game version 1\.5\.4104/,
+  );
+});
+test("CK3 multi-line script errors stay one group per error", async () => {
+  const f = fixture(),
+    log = j(f.root, "error.log"),
+    err = (name, file) =>
+      `[14:02:11][jomini_script_system.cpp:271]: Script system error!\n  Error: has_trait trigger [ Invalid trait '${name}' ]\n  Script location: file: ${file} line: 12\n`;
+  f.put(
+    log,
+    err("foo", "common/x.txt") +
+      err("bar", "common/y.txt") +
+      err("foo", "common/x.txt"),
+  );
+  let a = await diagnose([log], { mods: [], findings: [] });
+  assert.equal(a.groups.length, 2);
+  let foo = a.groups.find((x) => /'foo'/.test(x.key));
+  assert.equal(foo.count, 2);
+  assert.match(foo.key, /Script system error! · Error: has_trait/);
+  assert.ok(
+    foo.context.some((x) => /Script location: file: common\/x\.txt/.test(x)),
+  );
+});
+test("a bare word such as an XML field name is never a strong log link", async () => {
+  const f = fixture(),
+    log = j(f.root, "Player.log");
+  f.put(log, "Exception reading range for Gun_Revolver\n");
+  const s = {
+    mods: [{ name: "Weapons", enabled: true }],
+    findings: [],
+    owners: {
+      range: [{ i: 0, role: "definition", file: "defs/guns.xml" }],
+      gun_revolver: [{ i: 0, role: "definition", file: "defs/guns.xml" }],
+    },
+  };
+  let [g] = (await diagnose([log], s)).groups;
+  const by = (t) => g.matches.find((x) => x.term === t).strength;
+  assert.equal(by("range"), "Moderate");
+  assert.equal(by("gun_revolver"), "Strong");
+});
+test("RimWorld: one order finding per pair, old-version wording, no metadata overlap", async () => {
+  const f = fixture(),
+    dir = j(f.root, "RimWorld"),
+    user = j(f.root, "rwuser");
+  const about = (path, id, name, extra = "") =>
+    f.put(
+      j(path, "About/About.xml"),
+      `<ModMetaData><packageId>${id}</packageId><name>${name}</name>${extra}</ModMetaData>`,
+    );
+  about(j(dir, "Data/Core"), "Ludeon.RimWorld", "Core");
+  about(
+    j(dir, "Mods/Harmony"),
+    "brrainz.harmony",
+    "Harmony",
+    "<supportedVersions><li>1.5</li></supportedVersions>",
+  );
+  about(
+    j(dir, "Mods/CE"),
+    "ceteam.combatextended",
+    "Combat Extended",
+    "<supportedVersions><li>1.2</li><li>1.3</li></supportedVersions><modDependencies><li><packageId>brrainz.harmony</packageId><displayName>Harmony</displayName></li></modDependencies><loadAfter><li>brrainz.harmony</li></loadAfter>",
+  );
+  for (let m of ["Harmony", "CE"]) {
+    f.put(j(dir, "Mods", m, "About/Preview.png"), "same picture");
+    f.put(j(dir, "Mods", m, "Defs/same.xml"), "<Defs/>");
+  }
+  f.put(j(dir, "Version.txt"), "1.5.4104 rev435");
+  f.put(
+    j(user, "Config/ModsConfig.xml"),
+    "<ModsConfigData><activeMods><li>ludeon.rimworld</li><li>ceteam.combatextended</li><li>brrainz.harmony</li></activeMods></ModsConfigData>",
+  );
+  let s = await scan(
+    { id: "294100", name: "RimWorld", dir, user },
+    j(f.root, "rw.db"),
+  );
+  let order = s.findings.filter((x) =>
+    /Harmony should precede Combat Extended/.test(x.title),
+  );
+  assert.equal(order.length, 1);
+  let v = s.findings.find((x) => x.category === "Version");
+  assert.equal(v.title, "Supports 1.2, 1.3 only; game is 1.5");
+  assert.equal(v.severity, "Moderate");
+  let same = s.findings.filter((x) => x.title === "Identical bytes");
+  assert.ok(!same.some((x) => /about\/preview\.png/.test(x.file)));
+  assert.ok(same.some((x) => /defs\/same\.xml/.test(x.file)));
+});

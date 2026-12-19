@@ -126,6 +126,7 @@ else
             id: String(arg?.id),
             dir: String(arg?.dir || ""),
             wotc: !!arg?.wotc,
+            wotcManual: true,
           });
           if (!exe) throw Error("Game executable not found");
           require("child_process")

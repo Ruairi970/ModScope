@@ -189,26 +189,49 @@ function measure(file) {
         };
       }
   }
-  return null;
+  // Timestamps but no loading-finished marker: the launch stopped during
+  // loading (a crash, or the game was closed) before the main menu.
+  return start ? { file, unfinished: true, modified } : null;
 }
 
 function loadTimes(files = []) {
   const out = [];
+  out.unfinished = [];
   for (const f of [...new Set(files)].slice(0, 50)) {
     const x = measure(f);
-    if (x) out.push(x);
+    if (x?.unfinished) out.unfinished.push(x);
+    else if (x) out.push(x);
   }
   return out;
 }
 
+// The newest launch that stopped before the main menu, when it is newer
+// than every measured one.
+function stopped(times) {
+  const u = [...(times.unfinished || [])].sort(
+    (a, b) => b.modified - a.modified,
+  )[0];
+  if (!u || times.some((x) => x.modified >= u.modified)) return "";
+  return (
+    "Load time: the last launch (" +
+    p.basename(u.file) +
+    ", " +
+    new Date(u.modified).toLocaleString() +
+    ") never reached the main menu, so it most likely crashed or was closed while loading." +
+    " Open Diagnose → Crashes to see why, then launch to the main menu and run this report again."
+  );
+}
+
 function loadCard(times, history = [], gameId = "") {
+  const crash = stopped(times);
   if (!times.length)
     return {
       notes: [
-        "Load time: no log with both timestamps and a loading-finished marker was found." +
-          (gameId === "294100"
-            ? " RimWorld's Player.log has no timestamps, so it cannot be measured."
-            : " Launch the game once to the main menu, then run this report again."),
+        crash ||
+          "Load time: no log with both timestamps and a loading-finished marker was found." +
+            (gameId === "294100"
+              ? " RimWorld's Player.log has no timestamps, so it cannot be measured."
+              : " Launch the game once to the main menu, then run this report again."),
       ],
       cards: [],
     };
@@ -223,7 +246,7 @@ function loadCard(times, history = [], gameId = "") {
   rows.sort((a, b) => b.modified - a.modified);
   const now = rows[0];
   return {
-    notes: [],
+    notes: crash ? [crash] : [],
     history: rows.slice(0, 20),
     cards: [
       {

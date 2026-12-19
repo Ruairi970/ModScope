@@ -10,6 +10,10 @@ function engineFor(id) {
   if (!spec) return {};
   return { ...require("./" + spec[0]), matches: spec[1] };
 }
+const meta = (path) =>
+  /^(?:thumbnail\.(?:png|jpg)|descriptor\.mod|modpreview\.jpg|[^/]+\.xcommod|readme(?:\.\w+)?|changelog(?:\.\w+)?|about\/(?:about\.xml|preview\.png|publishedfileid\.txt|manifest\.xml|modicon\.png))$/.test(
+    path,
+  );
 function fileAnalysis({ g, a, mods, db, issue, order }) {
   const rows = db.prepare("select * from providers where path=? order by i");
   const proposed = [];
@@ -20,6 +24,9 @@ function fileAnalysis({ g, a, mods, db, issue, order }) {
     let group = rows.all(path),
       ids = group.map((x) => x.i),
       same = new Set(group.map((x) => x.h)).size === 1;
+    // Descriptor-level files (thumbnail, descriptor, About folder) are read by
+    // launchers, not by the game. Equal copies of them are not an overlap.
+    if (same && meta(path)) continue;
     let active = group.filter((x) => mods[x.i].enabled === true),
       differs = new Set(active.map((x) => x.h)).size > 1;
     let loose = active.every((x) => !x.file.includes("!")),

@@ -401,7 +401,7 @@ function direct(g) {
   let rel = {
     1158310: ["binaries/ck3.exe"],
     268500: [
-      g.wotc
+      require("./adapters").wotcOf(g)
         ? "XCom2-WarOfTheChosen/Binaries/Win64/XCom2.exe"
         : "Binaries/Win64/XCom2.exe",
     ],
