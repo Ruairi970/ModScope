@@ -36,6 +36,33 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
       return require("./core/envreport").build(g, { ironyPath });
     case "rules":
       return require("./core/graph").validate(JSON.parse(path));
+    // Community rules sources (core/community.js). `path` carries the request.
+    case "community-list":
+      return {
+        sources: require("./core/community").list(
+          require("path").dirname(db),
+          g.id,
+        ),
+        suggested: require("./core/community").suggested(g.id),
+      };
+    case "community-add":
+      return require("./core/community").add(
+        require("path").dirname(db),
+        g.id,
+        path,
+      );
+    case "community-fetch":
+      return require("./core/community").fetchSource(
+        require("path").dirname(db),
+        g.id,
+        path,
+      );
+    case "community-remove":
+      return require("./core/community").remove(
+        require("path").dirname(db),
+        g.id,
+        path,
+      );
     case "optimise":
       // Reuse the scan's stored file hashes instead of reading files again.
       require("./core/optimise/walk").useStore(db);

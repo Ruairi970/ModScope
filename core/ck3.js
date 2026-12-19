@@ -3,35 +3,8 @@ const fs = require("node:fs"),
   p = require("node:path"),
   sha256 = require("./sha256");
 const { read, lower } = require("./discovery");
-const AGOT = "2962333032",
-  CORE = "3034473189";
-const rules = [];
-function requirement(mod, other, type = "requires") {
-  rules.push({
-    game: "1158310",
-    mod,
-    other,
-    type,
-    source: "https://steamcommunity.com/sharedfiles/filedetails/?id=" + mod,
-    date: "2026-12-18",
-    confidence: "Strong",
-  });
-}
-for (const id of [CORE, "3254254511", "3573203384"]) requirement(id, AGOT);
-for (const id of [
-  "2950245430",
-  "2962713441",
-  "2963453899",
-  "2995674648",
-  "3101422928",
-  "3412222811",
-  "3459939229",
-]) {
-  requirement(id, AGOT);
-  requirement(id, CORE);
-}
-requirement("3409168338", "2950245430", "after");
-requirement("3573203384", "2964619813", "incompatible");
+// Sourced CK3 rules are data: core/rules/1158310.json (core/community.js).
+const rules = require("./community").builtin("1158310");
 
 const folders = {
   events: "event",
