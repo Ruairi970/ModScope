@@ -17,7 +17,7 @@ const Optimise = (() => {
   const stale = (r) =>
     r.scanTime !== s.time ||
     (r.session || null) !== (d.sessions?.[0]?.time || null);
-  function card(c) {
+  function card(c, plain = false) {
     const [label, cls] = tones[c.tone] || tones.info;
     return (
       `<div class="panel optimise ${esc(c.tone)}"><h2>${esc(c.title)}</h2>` +
@@ -26,8 +26,13 @@ const Optimise = (() => {
       (c.evidence?.length
         ? `<details${c.tone === "measured" ? " open" : ""}><summary>Evidence (${c.evidence.length})</summary><ul>${c.evidence.map((x) => "<li>" + esc(x) + "</li>").join("")}</ul></details>`
         : "") +
-      `<p><b>Risk</b> ${esc(c.risk)}</p>` +
-      `<p><b>How to undo</b> ${esc(c.undo)}</p>` +
+      // Information-only Optimise cards carry no risk or undo line.
+      (!plain || (c.risk && !/^(?:measured|informational)\.?$/i.test(c.risk))
+        ? `<p><b>Risk</b> ${esc(c.risk)}</p>`
+        : "") +
+      (!plain || (c.undo && !/^nothing to undo\.?$/i.test(c.undo))
+        ? `<p><b>How to undo</b> ${esc(c.undo)}</p>`
+        : "") +
       "</div>"
     );
   }
@@ -59,7 +64,7 @@ const Optimise = (() => {
       panel(
         "Optimise",
         intro +
-          `<p>${esc(r.files.toLocaleString())} files (${esc(fmtSize(r.bytes))}) read in ${(r.elapsed / 1000).toFixed(1)} s on ${esc(date(r.time))}. ${esc(counts || "Nothing to suggest.")}</p>` +
+          `<p>${esc(r.files.toLocaleString())} files (${esc(fmtSize(r.bytes))}) read${r.elapsed >= 100 ? " in " + (r.elapsed / 1000).toFixed(1) + " s" : ""} on ${esc(date(r.time))}. ${esc(counts || "Nothing to suggest.")}</p>` +
           (stale(r)
             ? '<p class="Moderate">The scan or logs changed since this report. Run it again for current results.</p>'
             : "") +
@@ -67,7 +72,7 @@ const Optimise = (() => {
             ? `<details><summary>Not checked or limited (${r.notes.length})</summary><ul>${r.notes.map((x) => "<li>" + esc(x) + "</li>").join("")}</ul></details>`
             : ""),
       ) +
-      r.cards.map(card).join("") +
+      r.cards.map((c) => card(c, true)).join("") +
       tickView()
     );
   }

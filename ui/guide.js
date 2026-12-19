@@ -223,19 +223,32 @@ const Guide = (() => {
         "Switch back to the untouched original launcher playset and original files. Keep test saves separate and check cloud sync before loading.",
     };
   }
+  // At most `limit` rows per list (100, more on request): 13,000 rows at once
+  // took half a second and 52,000 DOM nodes.
+  let limit = 100;
   function list(a, ids) {
-    return ids
-      .map(
-        (i) =>
-          '<div class="item">' +
-          row(
-            '<b class="grow">' + esc(a[i].title) + "</b>",
-            esc(a[i].severity),
-            btn("Evidence", "finding", i),
-          ) +
-          "</div>",
-      )
-      .join("");
+    const more = ids.length - limit;
+    return (
+      ids
+        .slice(0, limit)
+        .map(
+          (i) =>
+            '<div class="item">' +
+            row(
+              '<b class="grow">' + esc(a[i].title) + "</b>",
+              esc(a[i].severity),
+              btn("Evidence", "finding", i),
+            ) +
+            "</div>",
+        )
+        .join("") +
+      (more > 0
+        ? row(
+            esc(more.toLocaleString()) + " more",
+            button("Show 100 more", "more"),
+          )
+        : "")
+    );
   }
   function grouped(r, c) {
     let view = c?.view || 0;
@@ -252,7 +265,12 @@ const Guide = (() => {
         view,
       ),
       button("Show", "view"),
-      s.findings.length + " underlying findings",
+      s.omitted
+        ? s.findings.length.toLocaleString() +
+            " shown of " +
+            (s.findings.length + s.omitted).toLocaleString() +
+            " underlying findings"
+        : s.findings.length.toLocaleString() + " underlying findings",
     );
     if (view === 1)
       return (
@@ -475,11 +493,11 @@ const Guide = (() => {
         button("Export history", "export"),
       ) +
       "<p>" +
-      esc(c.steps) +
-      " · " +
-      esc(c.status) +
-      " · " +
-      date(c.time) +
+      [c.steps, c.status]
+        .filter(Boolean)
+        .map(esc)
+        .concat(date(c.time))
+        .join(" · ") +
       "</p>" +
       panel(
         "Next action",
@@ -574,8 +592,10 @@ const Guide = (() => {
     (on ? "checked" : "") +
     "> " +
     esc(m.name) +
-    " · " +
-    esc(m.id) +
+    // A bare Workshop number says nothing next to the name.
+    (m.id && !/^\d+$/.test(m.id) && m.id !== m.name
+      ? " <small>" + esc(m.id) + "</small>"
+      : "") +
     "</label>";
   function config(c) {
     const r = analysis(c),
@@ -995,7 +1015,11 @@ const Guide = (() => {
         return go(9);
       case "issues":
         return scrollGroups();
+      case "more":
+        limit += 100;
+        return render();
       case "view":
+        limit = 100;
         c.view = +val("groupView");
         render();
         scrollGroups();
