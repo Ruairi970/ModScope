@@ -972,6 +972,7 @@ function manager() {
       input("search", "Search name, ID, path", q),
       select("filter", filters, filter),
       `<button data-a="multi" ${selected.size ? "" : "disabled"}>Inspect selected (${selected.size})</button>`,
+      Workshop.button(),
     ) +
     pager(rows.length) +
     table(
@@ -2142,6 +2143,7 @@ async function action(a, i) {
   if (a.startsWith("lean-")) return Lean.act(a.slice(5), i);
   if (a.startsWith("community-")) return Community.act(a.slice(10), i);
   if (a.startsWith("tiger-")) return Tiger.act(a.slice(6), i);
+  if (a.startsWith("workshop-")) return Workshop.act(a.slice(9), i);
   let x = d?.profiles[i],
     l = d?.lab;
   switch (a) {

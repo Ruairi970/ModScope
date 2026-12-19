@@ -44,6 +44,16 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
         game: g?.dir,
         mods: path.mods,
       });
+    // Optional Steam Workshop check (core/workshop.js); runs only on request.
+    case "workshop": {
+      const w = require("./core/workshop"),
+        mods = path.mods || [],
+        info = await w.lookup(mods.map((m) => m.workshop).filter(Boolean));
+      return {
+        checked: Object.keys(info).length,
+        rows: w.review(mods, info, g?.id),
+      };
+    }
     case "community-list":
       return {
         sources: require("./core/community").list(

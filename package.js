@@ -33,6 +33,7 @@ for (const f of [
 t.dependencies(app);
 for (const f of [
   ...fs.readdirSync(".").filter((x) => x.endsWith(".md")),
+  "LICENSE",
   "docs",
 ])
   fs.cpSync(f, j(dest, f), { recursive: true });

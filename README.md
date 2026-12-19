@@ -57,4 +57,4 @@ From a command prompt, `msbuild ModScope.sln /p:Configuration=Release /p:Platfor
 
 See [troubleshooting](docs/Troubleshooting.md) and [adapter development](docs/Adapters.md).
 
-See the [release changes](CHANGELOG.md), [audit](docs/Audit.md), [diagnostic rules and sources](docs/Diagnostic-rules.md) and [measured accuracy](docs/Accuracy.md).
+See the [release changes](CHANGELOG.md), [community rules](docs/Community-rules.md), [audit](docs/Audit.md), [diagnostic rules and sources](docs/Diagnostic-rules.md) and [measured accuracy](docs/Accuracy.md).
