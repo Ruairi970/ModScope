@@ -8,6 +8,15 @@ Shared knowledge and outside tools
 - Parser fix: tagged blocks such as `color = hsv { … }` are read as one value, as the game reads them. Found by a new test that checks ModScope's parser against jomini.
 - ModScope now has an MIT licence, and THIRD-PARTY-NOTICES.md lists the outside tools and data it uses.
 
+# ModScope 0.5.0
+
+Launch speed: what the game waits on while it loads, for any game and mod list
+
+- **Compatibility → Launch speed** measures a launch (Windows) and labels every 10 seconds by what limited it: the game's own processing, the disk, antivirus scanning, or waiting. It samples the game, antivirus processes and the drives the game reads from every 2 seconds using WMI classes that are the same in every Windows language. For Crusader Kings III the run is also split into the game's loading phases from debug.log (mods and file listing, checksum, script database, texture lookup, interface assets) with the main menu time from the log. [How it works](docs/Launch-Speed.md)
+- Launches compare by label: a change is faster only when its median time to the menu beats the baseline by more than the run-to-run spread, and the verdict says which limit changed.
+- **Check this PC**: Defender and other antivirus, drive type for the game, mod and data folders, commit limit against the last launch's commit peak, page file drive, power plan and battery, OneDrive, save folder size, Memory integrity and Game Mode. Two fixes run from a button with an undo: a Defender process exclusion for the game's program (through Windows' administrator prompt) and leaving the Power saver plan. Nothing removes any mod or content.
+- Lean textures measurements now record the same activity data (one shared measurement module, core/launch).
+
 # ModScope 0.4.0
 
 Patch Builder for Crusader Kings III: object level, field level, checked against the game's rules

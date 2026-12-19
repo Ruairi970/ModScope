@@ -149,12 +149,12 @@ else
             .unref();
           return true;
         }
-        // Launch measurement (core/textures/measure). Runs here, beside jobs, for
+        // Launch measurement (core/launch/measure). Runs here, beside jobs, for
         // as long as the game takes to reach its menu.
         case "measure-start":
           return measureStart(data, arg || {});
         case "measure-status": {
-          const m = require("./core/textures/measure");
+          const m = require("./core/launch/measure");
           return {
             live: measuring?.session.live() || null,
             last: measuring?.result || null,
@@ -169,7 +169,14 @@ else
           }
           return measuring?.result || null;
         case "measure-delete":
-          return require("./core/textures/measure").drop(data, String(arg));
+          return require("./core/launch/measure").drop(data, String(arg));
+        // Launch speed checks (core/launch/checks). Read-only probe of this PC.
+        case "launch-checks":
+          return launchChecks(data, arg || {});
+        // Runs one fix (or its undo) from the last checks. The command is looked
+        // up by id in cards built here; the window never sends command text.
+        case "launch-fix":
+          return launchFix(data, arg || {});
         case "cancel":
           stopChildren();
           return active?.terminate();
@@ -218,19 +225,35 @@ else
       }
     });
   });
-function measureStart(data, { label, mode, g }) {
-  const m = require("./core/textures/measure");
+function measureStart(data, { label, mode, g, userDir, drives }) {
+  const m = require("./core/launch/measure");
   if (measuring && !measuring.result) throw Error("A measurement is running.");
-  let proc = m.sample(),
+  let exe = m.exeOf(g?.id);
+  let proc = m.sample({
+      exe,
+      drives: (Array.isArray(drives) ? drives : []).map(String).slice(0, 8),
+    }),
     session = new m.Session({
       label: label || "Launch",
       startedBy: mode === "wait" ? "wait" : mode,
+      game: String(g?.id || ""),
+      exe,
+      cores: require("os").cpus().length,
     });
   let run = (measuring = { session, proc, result: null });
   run.finish = () => {
     if (run.result) return;
     proc.kill();
-    run.result = session.result();
+    // The game's own log splits the run into loading phases (CK3 debug.log).
+    let base = session.result();
+    let ph = require("./core/launch/phases").forRun({
+      gameId: String(g?.id || ""),
+      userDir: String(userDir || ""),
+      start: session.start,
+      intervals: session.intervals,
+      end: base.timeToIdle ?? base.duration,
+    });
+    run.result = ph ? { ...base, ...ph } : base;
     m.keep(data, run.result);
   };
   // A launch that never started keeps no run (the runs file stays as it was).
@@ -277,6 +300,98 @@ function measureStart(data, { label, mode, g }) {
   } else if (mode === "steam" && /^\d+$/.test(String(g?.id)))
     shell.openExternal("steam://rungameid/" + g.id);
   return session.live();
+}
+// ---- Launch speed checks ----
+let lastChecks = [];
+// Full path of the game's program, for the antivirus exclusion.
+function gameExe(g) {
+  let exe = require("./core/modlist").direct({
+    id: String(g?.id),
+    dir: String(g?.dir || ""),
+  });
+  if (exe) return exe;
+  let name = require("./core/launch/measure").EXES[g?.id];
+  let f = name && g?.dir ? p.join(String(g.dir), name) : "";
+  return f && fs.existsSync(f) ? f : "";
+}
+function powershell(args, timeout = 60000) {
+  return new Promise((resolve) =>
+    require("child_process").execFile(
+      "powershell.exe",
+      args,
+      { windowsHide: true, timeout, maxBuffer: 4 * 1024 * 1024 },
+      (err, stdout) =>
+        resolve({ code: err ? (err.code ?? 1) : 0, out: String(stdout) }),
+    ),
+  );
+}
+async function launchChecks(data, { g, userDir, mods }) {
+  const c = require("./core/launch/checks"),
+    m = require("./core/launch/measure");
+  let ctx = c.context({
+    g: { ...(g || {}), id: String(g?.id || ""), dir: String(g?.dir || "") },
+    s: {
+      userDir: String(userDir || ""),
+      mods: (Array.isArray(mods) ? mods : []).map((x) => ({
+        path: String(x || ""),
+      })),
+    },
+    exe: gameExe(g),
+    runs: m.runs(data),
+  });
+  let probe = {};
+  if (process.platform === "win32") {
+    let r = await powershell([
+      "-NoProfile",
+      "-NonInteractive",
+      "-EncodedCommand",
+      c.encode(c.probe(ctx.letters)),
+    ]);
+    try {
+      probe = JSON.parse(r.out.trim() || "{}");
+    } catch {}
+  }
+  lastChecks = c.cards(probe, ctx, { saves: c.saves(ctx.game, ctx.userDir) });
+  return {
+    windows: process.platform === "win32",
+    time: Date.now(),
+    cards: lastChecks,
+    changes: c.changes(data),
+  };
+}
+async function launchFix(data, { id, undo }) {
+  const c = require("./core/launch/checks");
+  if (process.platform !== "win32") throw Error("This needs Windows.");
+  let f;
+  if (undo) {
+    // Undo what ModScope did: the newest recorded change for this fix, with the
+    // revert command that was saved when it ran.
+    let done = c.changes(data).find((x) => x.id === String(id) && x.ok);
+    if (!done || done.undo || !done.revert)
+      throw Error("ModScope has no change of this kind to undo.");
+    f = { ...done, run: done.revert, command: done.revert, undo: done.command };
+  } else {
+    f = c.command(lastChecks, String(id));
+    if (!f?.run) throw Error("Run the checks again first.");
+  }
+  let r = await powershell(c.launchArgs(f.run, f.admin), 300000);
+  c.record(data, {
+    time: Date.now(),
+    id: f.id,
+    label: f.label,
+    admin: !!f.admin,
+    undo: !!undo,
+    command: f.run,
+    revert: undo ? "" : f.undo,
+    ok: r.code === 0,
+  });
+  if (r.code !== 0)
+    throw Error(
+      f.admin
+        ? "Windows did not run it. The administrator prompt may have been declined."
+        : "The command failed.",
+    );
+  return c.changes(data);
 }
 // Jobs that write to the user's files; an update waits for them to finish.
 const WRITES =
