@@ -1,7 +1,10 @@
 // The in-app updater's release choice and checksum parsing (updater.js).
 const test = require("node:test"),
   assert = require("node:assert/strict"),
-  { pick, expected } = require("../updater");
+  fs = require("fs"),
+  os = require("os"),
+  path = require("path"),
+  { pick, expected, clean, idle } = require("../updater");
 
 const release = (tag, extra = {}) => ({
   tag_name: tag,
@@ -39,4 +42,32 @@ test("reads the installer hash from SHA256SUMS.txt", () => {
   assert.equal(expected(sums, "ModScope-Setup.exe"), "b".repeat(64));
   assert.equal(expected(sums, "ModScope-win-x64.zip"), a);
   assert.equal(expected(sums, "Other.exe"), null);
+});
+
+test("old update folders are removed; a fresh one is kept", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "upd-")),
+    old = path.join(tmp, "modscope-update-old"),
+    fresh = path.join(tmp, "modscope-update-new"),
+    other = path.join(tmp, "something-else");
+  for (const d of [old, fresh, other]) fs.mkdirSync(d);
+  const now = Date.now();
+  fs.utimesSync(old, new Date(now - 2 * 3600e3), new Date(now - 2 * 3600e3));
+  assert.equal(clean(tmp, now), 1);
+  assert.deepEqual(fs.readdirSync(tmp).sort(), [
+    "modscope-update-new",
+    "something-else",
+  ]);
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test("the update waits while a write job runs", async () => {
+  let left = 3,
+    waits = 0;
+  await idle(
+    () => (left-- > 0 ? "modlist-apply" : ""),
+    async () => waits++,
+  );
+  assert.equal(waits, 3);
+  await idle(undefined, async () => waits++);
+  assert.equal(waits, 3);
 });

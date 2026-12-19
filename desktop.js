@@ -38,9 +38,14 @@ else
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (e) => e.preventDefault());
     win.loadFile("ui/index.html");
-    require("./updater").start({ app, dialog, shell, net }, () => win);
+    require("./updater").start(
+      { app, dialog, shell, net },
+      () => win,
+      () => (active && WRITES.test(activeOp) ? activeOp : ""),
+    );
     app.on("second-instance", () => {
-      win.restore();
+      if (!win || win.isDestroyed()) return;
+      if (win.isMinimized()) win.restore();
       win.focus();
     });
     ipcMain.handle("call", async (e, op, arg) => {
@@ -174,6 +179,7 @@ else
             // The shell knows the real Documents folder (OneDrive redirection included);
             // never trust a path the renderer supplied for it.
             let g = arg?.g && { ...arg.g, docs: app.getPath("documents") };
+            activeOp = op;
             let w = (active = new Worker(p.join(__dirname, "worker.js"), {
               workerData: {
                 ...arg,
@@ -184,7 +190,7 @@ else
             }));
             function end(err, value) {
               if (active !== w) return;
-              active = null;
+              active = activeOp = null;
               stopChildren();
               fs.appendFile(
                 p.join(data, "activity.jsonl"),
@@ -227,6 +233,16 @@ function measureStart(data, { label, mode, g }) {
     run.result = session.result();
     m.keep(data, run.result);
   };
+  // A launch that never started keeps no run (the runs file stays as it was).
+  run.discard = () => {
+    proc.kill();
+    run.result = { discarded: true };
+    if (measuring === run) measuring = null;
+  };
+  // A missing PowerShell must not crash the main process.
+  proc.on("error", () => {
+    if (!run.result) run.discard();
+  });
   require("readline")
     .createInterface({ input: proc.stdout })
     .on("line", (line) => {
@@ -248,16 +264,24 @@ function measureStart(data, { label, mode, g }) {
       dir: String(g?.dir || ""),
     });
     if (!exe) {
-      run.finish();
+      run.discard();
       throw Error("Game executable not found");
     }
-    require("child_process")
-      .spawn(exe, [], { cwd: p.dirname(exe), detached: true, stdio: "ignore" })
-      .unref();
+    let game = require("child_process").spawn(exe, [], {
+      cwd: p.dirname(exe),
+      detached: true,
+      stdio: "ignore",
+    });
+    game.on("error", () => run.discard());
+    game.unref();
   } else if (mode === "steam" && /^\d+$/.test(String(g?.id)))
     shell.openExternal("steam://rungameid/" + g.id);
   return session.live();
 }
+// Jobs that write to the user's files; an update waits for them to finish.
+const WRITES =
+  /^(backup|restore|patch-(build|remove)|textures-(build|remove|register|cleanup)|settings-(apply|restore)|modlist-(backup|apply|restore|delete))$/;
+let activeOp = null;
 // texconv processes started by the running job (core/textures/encode.js).
 const children = new Set();
 function stopChildren() {

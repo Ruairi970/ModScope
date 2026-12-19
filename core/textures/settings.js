@@ -81,7 +81,11 @@ function running(platform = process.platform) {
       ),
     );
   } catch {
-    return false;
+    // Fail closed: without tasklist there is no telling, and CK3 rewrites the
+    // file when it exits.
+    throw Error(
+      "ModScope could not check whether Crusader Kings III is running, so it left pdx_settings.txt alone. Close the game and try again.",
+    );
   }
 }
 const store = (data) => {
@@ -105,7 +109,11 @@ function backups(data) {
     .filter(Boolean)
     .sort((a, b) => b.time - a.time);
 }
+const KEEP = 20;
 function backup(data, buf, label) {
+  // Each backup holds the whole file; keep the newest KEEP - 1 plus this one.
+  for (let old of backups(data).slice(KEEP - 1))
+    fs.rmSync(p.join(store(data), old.id + ".json"), { force: true });
   let id = Date.now() + "-" + crypto.randomBytes(2).toString("hex");
   let values = Object.fromEntries(
     Object.entries(parse(buf.toString("latin1"))).map(([k, v]) => [k, v.value]),
@@ -123,12 +131,22 @@ function backup(data, buf, label) {
   );
   return id;
 }
+function sweep(f) {
+  let dir = p.dirname(f),
+    base = p.basename(f) + ".modscope-";
+  try {
+    for (let x of fs.readdirSync(dir))
+      if (x.startsWith(base) && /^[0-9a-f]{6}$/.test(x.slice(base.length)))
+        fs.rmSync(p.join(dir, x), { force: true });
+  } catch {}
+}
 function replace(f, base, bytes) {
   let now = sha(fs.readFileSync(f));
   if (now !== base)
     throw Error(
       "pdx_settings.txt changed since ModScope read it. Read it again and retry.",
     );
+  sweep(f);
   let tmp = f + ".modscope-" + crypto.randomBytes(3).toString("hex");
   let fd = fs.openSync(tmp, "wx");
   try {
@@ -238,4 +256,14 @@ function restore(s, data, { id, base }, { isRunning = running } = {}) {
   replace(f, base || sha(x.buf), bytes);
   return { file: f, backup: before, sha: b.sha };
 }
-module.exports = { KEYS, parse, read, apply, restore, backups, running, NAME };
+module.exports = {
+  KEYS,
+  parse,
+  read,
+  apply,
+  restore,
+  backups,
+  running,
+  NAME,
+  KEEP,
+};

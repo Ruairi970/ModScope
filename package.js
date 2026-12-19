@@ -14,6 +14,11 @@ const zip = t.runtime(),
 t.remove(dest);
 t.extract(zip, dest);
 fs.renameSync(j(dest, "electron.exe"), j(dest, "ModScope.exe"));
+// The UI is English only, so keep just the English Chromium locale packs
+// (Chromium falls back to en-US for any other system language). Saves ~46 MB.
+const KEEP_LOCALES = new Set(["en-US.pak", "en-GB.pak"]);
+for (const f of fs.readdirSync(j(dest, "locales")))
+  if (!KEEP_LOCALES.has(f)) fs.rmSync(j(dest, "locales", f));
 t.mkdir(app);
 for (const f of [
   "core",

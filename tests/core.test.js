@@ -272,6 +272,17 @@ test("deduplicated private backup, staging recovery and tamper detection", async
   f.put(j(dir, blob), "bad");
   assert.throws(() => restore(dir, f.root, () => {}), /Corrupt/);
 });
+test("a failed archive leaves no partial ModScope-Archive folder", async () => {
+  let f = fixture(),
+    s = await scan(f.g, f.db),
+    { backup } = require("../core/backup");
+  let mods = s.mods.filter((x) => !x.missing);
+  f.put(j(mods[0].path, "common/changed.txt"), "changed after the scan");
+  let out = j(f.root, "archives");
+  fs.mkdirSync(out);
+  assert.throws(() => backup(mods, out, () => {}), /changed source/);
+  assert.deepEqual(fs.readdirSync(out), []);
+});
 test("three way disjoint fields retain engine uncertainty", async () => {
   let f = fixture();
   for (let [root, damage, weight] of [

@@ -108,3 +108,10 @@ What changed:
    loads the scan, then looks for games in the background.
 
 The remaining size is mostly `details` rows on findings (Phase 6 of the review).
+
+## Package size and small jobs (December 2026)
+
+- The Windows package keeps only the English Chromium locale packs (`en-US.pak`, `en-GB.pak`); the other 53 packs (about 46 MB unpacked) are dropped in `package.js`. The UI is English only, and Chromium falls back to en-US for any other system language. The installer removes the old `locales` folder on update.
+- `worker.js` loads the diagnostics, scan and discovery modules only for the jobs that use them. Loading all three costs about 18 ms warm and 34 ms cold on Linux, so mod list, settings and build jobs now start that much sooner.
+- asar packing was not tried: it needs a Windows cold-start measurement first.
+

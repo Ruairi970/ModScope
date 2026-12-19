@@ -25,7 +25,11 @@ const server = http.createServer((req, res) => {
 });
 (async () => {
   await new Promise((r) => server.listen(0, r));
-  const browser = await chromium.launch(),
+  const browser = await chromium.launch(
+      process.env.CHROMIUM_PATH
+        ? { executablePath: process.env.CHROMIUM_PATH }
+        : {},
+    ),
     page = await (
       await browser.newContext({
         permissions: ["clipboard-read", "clipboard-write"],

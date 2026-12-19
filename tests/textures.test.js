@@ -966,6 +966,43 @@ test("settings trial changes only the chosen values and can restore", () => {
   assert.equal(trial.backups(data).length, 2, "restoring backs up first");
 });
 
+test("settings trial fails closed when tasklist fails and keeps a bounded backup count", () => {
+  assert.equal(trial.running("linux"), false);
+  if (process.platform !== "win32")
+    assert.throws(() => {
+      const cp = require("child_process"),
+        real = cp.execFileSync;
+      cp.execFileSync = () => {
+        throw Error("tasklist missing");
+      };
+      try {
+        // A fresh copy picks up the stub.
+        delete require.cache[require.resolve("../core/textures/settings")];
+        require("../core/textures/settings").running("win32");
+      } finally {
+        cp.execFileSync = real;
+        delete require.cache[require.resolve("../core/textures/settings")];
+      }
+    }, /could not check/);
+  let root = fs.mkdtempSync(j(require("os").tmpdir(), "lean-set-")),
+    user = j(root, "user"),
+    data = j(root, "data"),
+    s = { userDir: { path: user } },
+    idle = { isRunning: () => false };
+  fs.mkdirSync(user);
+  fs.writeFileSync(j(user, "pdx_settings.txt"), SETTINGS);
+  for (let i = 0; i < trial.KEEP + 3; i++) {
+    let r = trial.read(s);
+    trial.apply(
+      s,
+      data,
+      { base: r.sha, changes: { texture_streaming_cache: String(1024 + i) } },
+      idle,
+    );
+  }
+  assert.equal(trial.backups(data).length, trial.KEEP);
+});
+
 test("a build stopped mid-swap keeps the previous build; removal stays in its lane", async () => {
   let t = library(),
     s = await scan(t.g, t.db),
