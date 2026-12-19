@@ -17,19 +17,42 @@ Compatibility → **Patch Builder** generates a separate _compatibility patch mo
 | **Report only** | Not expressible safely as data, or ModScope could not parse it exactly. Listed with the reason       | Never generated      |
 | **Resolved**    | The last-loaded mod already contains every change, so no patch is needed                             | Nothing to do        |
 
-Changes are judged against the game's own copy of a file or definition when one exists (three-way merge). Without one, a key that only one mod has is treated as that mod's addition. A key removed by a mod is always an Assisted choice.
+Changes are judged against a common original (three-way merge): the game's own copy of a file or definition, or, when the game has none, the copy of a parent mod that every other copy's mod requires (for example AGOT, under two AGOT submods). Without one, a key that only one mod has is treated as that mod's addition. A key removed by a mod is always an Assisted choice.
+
+When two mods change the same definition differently, ModScope merges inside it, field by field and recursively, if they changed different fields. A block merges field by field only when it is a plain set of named fields; event options match by their `name`. Lists such as `{ a b c }`, `if`/`else` chains and other repeated keys are compared whole. A removed field, or effects that two mods both add to one effect block (their order could matter), keep the result but make the operation Assisted. The merged text is the last mod's copy with the other mods' statements spliced in verbatim, and it must parse back to exactly the planned tokens.
 
 ## What it can patch
 
 | Game     | Conflict                                                                                                         | How the patch works                                                                                                                                                                                                                                                                                                                                                                                                               |
 | -------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CK3      | Several enabled mods ship the same file in `common/`, `events/`, `history/` (`.txt`) or `localization/` (`.yml`) | The patch ships that path with the merged content and loads last. Script files merge by top-level definition, `common/defines` by `NAMESPACE.KEY`, localisation by key. Each definition is copied verbatim from the mod it comes from.                                                                                                                                                                                            |
+| CK3      | Several enabled mods ship the same file in `common/`, `events/`, `history/` (`.txt`) or `localization/` (`.yml`) | The patch ships that path with the merged content and loads last. Script files merge by top-level definition, then field by field inside a definition two mods changed; `common/defines` by `NAMESPACE.KEY`, localisation by key. Text is copied verbatim from the mods.                                                                                                                                                          |
+| CK3      | Several enabled mods define the same object in files with **different names**                                    | The game uses one definition, chosen by file name order (see _Who wins each object_). For last-wins types the patch ships one definition, merged or chosen, in `<folder>/zzzz_modscope_patch.txt`, named to load after every other file there. Defines one `NAMESPACE.KEY` at a time. Localisation keys a submod loses (first wins) go to `localization/replace/<lang>/`.                                                         |
 | RimWorld | Several mods redefine the same Def (`defName`)                                                                   | Conditional XML patch operations, nested inside one `PatchOperationFindMod` per mod, set each changed field on every copy of the Def. They do nothing unless all those mods are active.                                                                                                                                                                                                                                           |
 | XCOM 2   | Mods assign different values to one INI setting                                                                  | Always Assisted. You choose the value and the patch writes it. When `XComEngine.ini` lists the mod folders (`ModRootDirs`, set by the XCOM 2 Launcher), ModScope predicts which value the game uses now (marked _game uses this now_) and which folder lets the patch load last. The game does not guarantee that order, so after one launch **Check patches** reads the game's merged INI and reports _Applied_ or _Overridden_. |
 
 Report only, by design: CK3 GUI files (first-loaded precedence), files with repeated top-level keys or unrecognised lines, files hidden by a later `replace_path`; RimWorld Defs with different inheritance attributes or that any mod's XML patch targets by name; XCOM 2 array operations (`+`, `-`, `!`) and class overrides; every other game.
 
 A provider that looks like a compatibility mod (name contains compat, patch or fix) makes the operation Assisted, unless its role is known (see below). RimWorld fields that another mod's patch edits by XPath are also Assisted, with a warning.
+
+## Who wins each object (CK3)
+
+The plan lists every object, define and localisation key that several enabled mods define in different files, with the definition the game actually uses. The order is by relative path across the game and every mod, not playset order: `common/traits/vs_traits.txt` beats `common/traits/bk_traits.txt` even when Better Knights loads later. Each folder's rule decides (see [CK3 modding rules](CK3-Modding-Rules.md)).
+
+An object patch is offered when the type is last-wins and a definition can stand alone:
+
+| Situation                                                                                                     | Tier        |
+| ------------------------------------------------------------------------------------------------------------- | ----------- |
+| The mods changed different fields of the common original                                                      | Safe        |
+| Only one mod changed it, but a later file shadows that change with an unchanged copy                          | Safe        |
+| The mods' changes overlap, or there is no common original: you pick the copy the patch ships                  | Assisted    |
+| A removed field or combined effects                                                                           | Assisted    |
+| The definition the game uses already has every change, or a compatch that loads last supersedes               | Resolved    |
+| on_actions, characters (1.19), title and province history, landed titles, genes, GUI                          | Report only |
+| The definition uses `@variables` defined elsewhere or with different values, or a file-local scripted trigger | Report only |
+
+`@variables` a definition uses travel with it; events carry `namespace = …`. A same-path merge in the same plan takes precedence for its files' objects; plan again after building it.
+
+**Localisation a submod loses.** Outside a `replace` folder the first definition wins, so a submod or compatch that redefines its parent's key loses. When the later mod requires (Strong) or names (Moderate) the winner, one Assisted operation per language ships the later mod's text in `localization/replace/<lang>/zzzz_modscope_patch_l_<lang>.yml`.
 
 ## CK3 rules the merge follows
 
@@ -40,7 +63,11 @@ The engine's rules, as modelled by the [ck3-tiger](https://github.com/amtep/tige
 | Same relative path                 | The last-loaded mod's file replaces every earlier copy, including the game's. Only that copy is read.                                                        |
 | Different files in one folder      | Files load in lexical order of their names across the game and every mod.                                                                                    |
 | `common/` objects                  | Last wins: a later definition with the same name replaces the earlier one, and the game logs a duplicate.                                                    |
-| Events, characters                 | Last wins, unless one copy sets a higher `id_override_priority` or `history_override_priority`.                                                              |
+| Events                             | Last wins. From CK3 1.20, a higher `id_override_priority` wins.                                                                                              |
+| Characters                         | In 1.19 a second definition creates a duplicate character (an error). From CK3 1.20, a higher `history_override_priority` wins.                              |
+| Title and province history         | Every block for one title or province is added together.                                                                                                     |
+| Encoding                           | UTF-8 with BOM; history without a BOM is read as Windows-1252. The patch always writes UTF-8 with BOM.                                                       |
+| `INJECT:` / `REPLACE:` prefixes    | Not supported by CK3 (Victoria 3 and EU5 only). Never written.                                                                                               |
 | Localisation                       | First wins, except in a folder named `replace` (anywhere in the path), where the later one wins.                                                             |
 | GUI types and templates            | First wins.                                                                                                                                                  |
 | `common/on_action`                 | Every definition of a name is kept. All their `events` and `on_actions` lists fire; only the first `trigger` and `effect` count.                             |
@@ -82,8 +109,10 @@ Heavier assets, duplicate files across mods, fully overridden mods and error.log
 3. **No-op without its mods** (RimWorld). The operations change nothing when one of their mods is missing.
 4. **Source mods untouched.** File listings, sizes and modification times of every input mod, and SHA-256 of every file read, are compared before and after the build.
 5. **Removable.** The manifest lists every written file with its SHA-256.
-6. **Load-neutral** (CK3). The patch only writes paths its mods already ship. **Still defined** for hidden duplicates.
-7. **Rescan.** The playset is scanned twice in the same order, without and with the patch last. The patch must add no High or Critical finding and no new missing reference. For CK3 the patch must be the last provider of every file it merges.
+6. **Load-neutral** (CK3). The patch only writes paths its mods already ship, plus one small object file per folder that has object patches. **Still defined** for hidden duplicates. **Loads last**: no file from the game or an enabled mod sorts after an object file.
+7. **Output checks** (CK3): UTF-8 with one BOM on every file, balanced braces and quotes, lowercase ASCII paths short enough for Windows, localisation names, headers and language folders, `descriptor.mod` fields with `supported_version` matching the scanned game version, and **No new references**: every trigger, effect, event, trait or other name the patch uses already appears in the files it was built from.
+8. **Rescan.** The playset is scanned twice in the same order, without and with the patch last. The patch must add no High or Critical finding and no new missing reference (by name). For CK3 the patch must be the last provider of every file it merges, and its copy of each patched object must load last.
+9. **ck3-tiger** (optional, CK3). If you choose your own ck3-tiger executable, it checks the patch with every enabled mod loaded first. Parse, brace, encoding and file-name errors and fatal reports in the patch's files fail the build; other reports are listed as advice, since copied text carries its mod's own warnings. ModScope never downloads ck3-tiger.
 
 Before building, ModScope also checks that the files you reviewed have not changed since the plan.
 
@@ -106,8 +135,9 @@ The patch folder holds `modscope-patch.json`, with the SHA-256 of every input fi
 ## Not yet done
 
 - No in-game validation has been recorded yet. Still to check in game: that a superseded-copy merge plays as the compatch intended, that combined on_action hooks fire once each, and whether hiding duplicates shortens startup measurably.
-- Object-level conflicts across different file names (last wins by file name order) are reported by the scan but not patched. Until it is, keep testing on a duplicate playset and copied saves.
-- XCOM 2 order hints cover INI merge order only, not Highlander DLC run order; no Assisted review with a three-way diff view, and no Stability Lab trial integration (patch on vs off).
+- Object patches, field-level merges and localisation replace files are checked against ck3-tiger's model of the loader, not yet in game. See the live test list for the next batch.
+- GUI files stay Report only (first wins, and widgets nest by name).
+- XCOM 2 order hints cover INI merge order only, not Highlander DLC run order; no Stability Lab trial integration (patch on vs off).
 - Sharing a patch with others (zip export) and a **Copy to mod folder** button are open questions.
 
 ## XCOM 2 load order

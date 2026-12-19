@@ -352,19 +352,19 @@ function plan(s, taken, input, opts = {}) {
       base = van;
       basis = "the game's own definition in " + van.path;
     } else {
-      let first = copies[0];
-      let rest = copies.filter((x) => x.i !== first.i);
-      if (
-        rest.length &&
-        rest.every((x) => (s.mods[x.i].needs || []).includes(first.i))
-      ) {
-        base = first;
+      let parent = copies.find((c) =>
+        copies.every(
+          (x) => x.i === c.i || (s.mods[x.i].needs || []).includes(c.i),
+        ),
+      );
+      if (parent) {
+        base = parent;
         basis =
-          first.mod.name +
+          parent.mod.name +
           "'s definition, which every other copy's mod requires";
       }
     }
-    let providers = base && !base.vanilla && base.i != null ? copies : copies;
+    let providers = copies;
     let textOf = (x) => x.item.src.slice(x.item.start, x.item.end);
     let current = winner.vanilla ? van : last;
     let merged = deep.merge3(
@@ -529,9 +529,9 @@ function plan(s, taken, input, opts = {}) {
               out +
               "."
             : base
-              ? "The mods' changes to " +
+              ? "The mods' changes overlap, compared with " +
                 basis +
-                " overlap (" +
+                " (" +
                 merged.reason +
                 "). Choose which definition the patch ships in " +
                 out +

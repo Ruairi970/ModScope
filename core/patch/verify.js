@@ -6,11 +6,18 @@ const { scan } = require("../scan");
 const { compareLoad } = require("./ck3rules");
 
 const sev = ["High", "Critical"];
-function keyOf(f, mods) {
+// A finding's identity. The patch's own index is left out: a definition the
+// patch copies verbatim repeats the references its source already had, which
+// is not a new problem.
+function keyOf(f, mods, skip = -1) {
+  // A missing reference is new only if its name is: which mod's copy holds
+  // it moves to the patch when the patch takes that file over.
+  if (f.category === "References") return f.category + " | " + f.title;
   return [
     f.category,
     f.title,
     f.ids
+      .filter((i) => i !== skip)
       .map((i) => mods[i]?.id)
       .sort()
       .join(","),
@@ -56,7 +63,7 @@ async function rescan(s, g, db, built, progress = () => {}) {
       },
     ];
   let old = new Set(a.findings.map((f) => keyOf(f, a.mods)));
-  let added = b.findings.filter((f) => !old.has(keyOf(f, b.mods)));
+  let added = b.findings.filter((f) => !old.has(keyOf(f, b.mods, pi)));
   let serious = added.filter(
     (f) =>
       sev.includes(f.severity) ||

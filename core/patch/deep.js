@@ -210,10 +210,11 @@ function mergeItem(path, base, rows, ctx) {
     return {
       ok: false,
       path,
-      reason:
-        "mods changed " +
-        path +
-        " differently and it is not a plain set of fields",
+      reason: base.block
+        ? "mods changed " +
+          path +
+          " differently, and it is a list or an if/else chain, not a set of named fields"
+        : "mods set " + path + " to different values",
     };
   return mergeBlock(path, base, bm, rows, ctx, named);
 }

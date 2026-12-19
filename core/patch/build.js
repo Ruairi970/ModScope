@@ -610,7 +610,9 @@ function build(s, g, review, opts = {}) {
       operations: m.operations.length,
       files: written.map((x) => x.path),
       targets: chosen
-        .filter((c) => c.op.kind !== "ck3.object")
+        .filter(
+          (c) => c.op.kind !== "ck3.object" && c.op.kind !== "ck3.locreplace",
+        )
         .map((c) => c.op.out),
       objects: chosen
         .filter((c) => c.op.kind === "ck3.object")
