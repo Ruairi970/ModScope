@@ -98,15 +98,19 @@ const row = (...a) =>
       .filter((x) => x != null && x !== "")
       .map((x) => (String(x).startsWith("<") ? x : "<span>" + x + "</span>"))
       .join("")}</div>`,
+  // tabindex: a long block can be scrolled from the keyboard.
   pre = (x) =>
-    `<pre>${esc(typeof x === "string" ? x : JSON.stringify(x, null, 2))}</pre>`;
+    `<pre tabindex="0">${esc(typeof x === "string" ? x : JSON.stringify(x, null, 2))}</pre>`,
+  list = (a) =>
+    "<ul>" + a.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>";
 const date = (t) => (t ? new Date(t).toLocaleString() : "Unknown"),
   join = (a) => a.map(esc).join(", ") || "—",
   dt = (m) => date(m.updated * 1000 || m.modified);
 const input = (id, label, v = "") =>
   `<input id="${id}" placeholder="${label}" aria-label="${label}" value="${esc(v)}">`;
+// A header that is already a <th> (for aria-sort) is used as it is.
 const table = (headers, body) =>
-  `<div class="scroll"><table><thead><tr>${headers.map((x) => "<th>" + x + "</th>").join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+  `<div class="scroll"><table><thead><tr>${headers.map((x) => (String(x).startsWith("<th") ? x : "<th>" + x + "</th>")).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
 const tr = (cells, attr = "") =>
   `<tr ${attr}>${cells.map((x) => "<td>" + x + "</td>").join("")}</tr>`;
 const dlg = $("dialog"),
@@ -385,7 +389,8 @@ async function job(op, arg = {}) {
   } finally {
     busy = false;
     main.removeAttribute("aria-busy");
-    foot.hidden = true;
+    // An error shown by an earlier action stays until it is dismissed.
+    if (foot.className !== "sticky") foot.hidden = true;
   }
 }
 async function discover() {
@@ -411,10 +416,16 @@ async function discover() {
 }
 async function scan(deep = false) {
   let result,
-    clicked = Date.now();
+    clicked = Date.now(),
+    // The scan buttons show they are busy while their own scan runs.
+    buttons = [
+      ...document.querySelectorAll('[data-a="scan"], [data-a="full"]'),
+    ];
+  for (const b of buttons) b.disabled = true;
   try {
     result = await job("scan", { deep });
   } catch (e) {
+    for (const b of buttons) b.disabled = false;
     state = (await storage("settings")) || state;
     g = state.games[state.selected];
     d = (await record(g.dir)) || d;
@@ -532,7 +543,8 @@ function render() {
   $("nav").innerHTML = groups
     .map(
       (x) =>
-        `<button class="${x === group ? "active" : ""}" data-a="nav" data-i="${x[2][0]}"><svg viewBox="0 0 24 24"><path d="${paths[x[1]]}"/></svg>${x[0]}</button>`,
+        // With no game, only Settings (where games are added) can open.
+        `<button class="${x === group ? "active" : ""}" data-a="nav" data-i="${x[2][0]}"${!g && x[0] !== "Settings" ? ' disabled title="Add a game first"' : ""}><svg viewBox="0 0 24 24"><path d="${paths[x[1]]}"/></svg>${x[0]}</button>`,
     )
     .join("");
   $("header").innerHTML =
@@ -611,8 +623,11 @@ function render() {
       manager,
       () =>
         row(
+          // Opens Dashboard › Investigation: the label says where it goes.
           btn(
-            "Group and investigate",
+            Guide.currentCase()
+              ? "Open the investigation"
+              : "Start an investigation",
             Guide.currentCase() ? "guide-return" : "guide-new",
           ),
         ) + compat(),
@@ -648,8 +663,47 @@ const labels = [
   "Ignore for this configuration",
 ];
 const names = (ids) => ids.map((i) => s.mods[i]?.name);
+// The first few mod names, then "+N more".
+const few = (ids, n = 5) =>
+  join(names(ids.slice(0, n))) +
+  (ids.length > n ? " +" + (ids.length - n).toLocaleString() + " more" : "");
+let ignoredSet = { list: null, n: -1, set: null };
 function status(f) {
-  return d.reviews?.[f.id] ?? (d.ignored.includes(f.id) ? 6 : 0);
+  const r = d.reviews?.[f.id];
+  if (r != null) return r;
+  const list = d.ignored || [];
+  if (ignoredSet.list !== list || ignoredSet.n !== list.length)
+    ignoredSet = { list, n: list.length, set: new Set(list) };
+  return ignoredSet.set.has(f.id) ? 6 : 0;
+}
+// Per scan: each finding's index and its lower-case search text, built once.
+let findingIndex = { list: null, at: null, text: null };
+function indexed() {
+  if (findingIndex.list !== s.findings)
+    findingIndex = {
+      list: s.findings,
+      at: new Map(s.findings.map((f, i) => [f, i])),
+      text: new Map(),
+    };
+  return findingIndex;
+}
+function searchText(f) {
+  const x = indexed();
+  let v = x.text.get(f);
+  if (v == null)
+    x.text.set(
+      f,
+      (v = [
+        f.title,
+        f.rule,
+        f.file,
+        ...names(f.ids),
+        ...f.ids.map((i) => s.mods[i].id),
+      ]
+        .join(" ")
+        .toLowerCase()),
+    );
+  return v;
 }
 const openIssues = () => s.findings.filter((f) => status(f) <= 2);
 const medium = (x) => (x === "Moderate" ? "Medium" : x);
@@ -666,12 +720,12 @@ function finding(f) {
         esc(medium(f.severity)) +
         "</span>",
       "<small>" + esc(confidence(f.strength)) + " confidence</small>",
-      btn("Evidence", "finding", s.findings.indexOf(f), "compact"),
+      btn("Evidence", "finding", indexed().at.get(f), "compact"),
     ) +
     "<h3>" +
     esc(f.title) +
     "</h3><small>" +
-    join(names(f.ids)) +
+    few(f.ids) +
     (f.file ? " · " + esc(f.file) : "") +
     "</small><div>" +
     esc(f.action) +
@@ -707,6 +761,8 @@ function dashboard() {
   let metrics = [
     ["Installed", installed],
     ["Active", unknown && !active ? "Unknown" : active],
+    // The same count as Findings › Open reviews, so the two pages agree.
+    ["Open in Findings", a.length.toLocaleString()],
     ["Confirmed issues", t.confirmed],
     ["Potential issues", t.potential],
     ["Expected overrides", t.expected],
@@ -782,7 +838,7 @@ function dashboard() {
             " warnings · " +
             s.omitted +
             " findings omitted</summary>" +
-            pre(s.errors) +
+            list(s.errors) +
             "</details>"
           : "") +
         row(
@@ -805,8 +861,10 @@ function dashboard() {
       (unknown
         ? "<p>Confirm activation in Load Order before testing.</p>"
         : "") +
-        (alerts.slice(0, 5).map(finding).join("") ||
-          "<p>No open warnings in scanned data.</p>" + safety()),
+        (alerts
+          .slice(0, 5)
+          .map((f) => finding(f))
+          .join("") || "<p>No open warnings in scanned data.</p>" + safety()),
     ) +
     "<div>" +
     panel(
@@ -849,7 +907,7 @@ const filters = [
 function pager(n) {
   return row(
     offset ? btn("Previous", "prev") : "",
-    `${n ? offset + 1 : 0}–${Math.min(n, offset + 80)} of ${n}`,
+    `${n ? (offset + 1).toLocaleString() : 0}–${Math.min(n, offset + 80).toLocaleString()} of ${n.toLocaleString()}`,
     offset + 80 < n ? btn("Next", "next") : "",
   );
 }
@@ -895,7 +953,9 @@ function manager() {
           diag()?.rank.some((x) => x.name === m.name),
           Date.now() - m.modified < 604800000,
           m.missing,
-          m.metadataState === "Invalid" ||
+          // Same test as the Dashboard's "partial" count.
+          m.partial ||
+            m.metadataState === "Invalid" ||
             /partial|incomplete|empty|unsupported/i.test(m.status),
         ][filter],
     );
@@ -916,7 +976,7 @@ function manager() {
     pager(rows.length) +
     table(
       [
-        "",
+        '<span class="sr-only">Select</span>',
         ...[
           "State",
           "#",
@@ -926,13 +986,18 @@ function manager() {
           "Overlaps",
           "Updated / modified",
           "Source",
-        ].map((x, i) =>
-          btn(
-            x + (i === sort ? (reverse ? " ↓" : " ↑") : ""),
-            "sort",
-            i,
-            "compact",
-          ),
+        ].map(
+          (x, i) =>
+            (i === sort
+              ? `<th aria-sort="${reverse ? "descending" : "ascending"}">`
+              : "<th>") +
+            btn(
+              x + (i === sort ? (reverse ? " ↓" : " ↑") : ""),
+              "sort",
+              i,
+              "compact",
+            ) +
+            "</th>",
         ),
       ],
       rows
@@ -946,11 +1011,30 @@ function manager() {
           ]),
         )
         .join(""),
-    )
+    ) +
+    (rows.length
+      ? ""
+      : '<p class="note">No mods match this search or filter.</p>')
   );
 }
 
 let controls = {};
+// The type and extension choices, built once per scan.
+let setsFor = { list: null };
+function sets(ext) {
+  if (setsFor.list !== s.findings)
+    setsFor = {
+      list: s.findings,
+      category: ["All types", ...new Set(s.findings.map((x) => x.category))],
+      extension: [
+        "Any extension",
+        ...new Set(
+          s.findings.map(ext).filter((x) => x && /^\w{1,10}$/.test(x)),
+        ),
+      ],
+    };
+  return { category: setsFor.category, extension: setsFor.extension };
+}
 function compat() {
   let prev = d.history[1]?.issues,
     existing = new Set(prev?.map((x) => x.key));
@@ -980,11 +1064,7 @@ function compat() {
       "Low",
       "Unknown",
     ],
-    category: ["All types", ...new Set(s.findings.map((x) => x.category))],
-    extension: [
-      "Any extension",
-      ...new Set(s.findings.map(ext).filter((x) => x && /^\w{1,10}$/.test(x))),
-    ],
+    ...sets(ext),
   };
   const rows = s.findings.filter((f) => {
     let id = controls.filter || 0;
@@ -1007,19 +1087,7 @@ function compat() {
       extension: ext(f),
     }))
       if (controls[k] && choices[k][controls[k]] !== v) return false;
-    return (
-      !q ||
-      [
-        f.title,
-        f.rule,
-        f.file,
-        ...names(f.ids),
-        ...f.ids.map((i) => s.mods[i].id),
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(q.toLowerCase())
-    );
+    return !q || searchText(f).includes(q.toLowerCase());
   });
   if (offset >= rows.length) offset = 0;
   return (
@@ -1027,19 +1095,22 @@ function compat() {
       input("search", "Search mod, key, file", q),
       btn("Conflict pairs", "pairs"),
       btn("Graph", "graph"),
-      btn("Dependency edges", "nav", 4),
+      btn("Open load order", "nav", 4),
     ) +
     row(
       ...Object.entries(choices).map(([k, v]) =>
         select(k, v, controls[k] || 0),
       ),
     ) +
+    (s.omitted
+      ? `<p class="note">${s.findings.length.toLocaleString()} shown of ${(s.findings.length + s.omitted).toLocaleString()} findings. The rest are over the evidence limit; see Partial coverage on the Dashboard.</p>`
+      : "") +
     pager(rows.length) +
     panel(
       "Evidence and next steps",
       rows
         .slice(offset, offset + 80)
-        .map(finding)
+        .map((f) => finding(f))
         .join("") ||
         (controls.filter === 3 && !prev
           ? "A second scan is needed to compare findings."
@@ -1074,7 +1145,18 @@ function order() {
                   (m.enabled == null ? " · Activation unknown" : "") +
                   (m.missing ? " · Missing" : "") +
                   "</small>",
-                join(m.requires),
+                // By name where the required mod is installed (packageIds otherwise).
+                join(
+                  (m.requires || []).map(
+                    (r) =>
+                      s.mods.find((x) =>
+                        [x.id, x.workshop]
+                          .filter(Boolean)
+                          .map((k) => String(k).toLowerCase())
+                          .includes(String(r).toLowerCase()),
+                      )?.name || r,
+                  ),
+                ),
               ]),
             )
             .join(""),
@@ -1396,11 +1478,20 @@ function profiles() {
           x.name +
             (x.working ? " · Known working" : "") +
             (x.id === d.active ? " · Selected" : ""),
-          date(x.time) +
-            " · " +
-            x.mods.length +
-            " entries · " +
-            esc(x.notes || "") +
+          // Captured when the button was pressed; the scan may be older.
+          "<p>" +
+            [
+              "Captured " + date(x.captured || x.time),
+              x.captured && x.captured - x.time > 60000
+                ? "from the scan of " + date(x.time)
+                : "",
+              x.mods.length.toLocaleString() +
+                (x.mods.length === 1 ? " entry" : " entries"),
+              esc(x.notes || ""),
+            ]
+              .filter(Boolean)
+              .join(" · ") +
+            "</p>" +
             row(
               ...[
                 "Edit",
@@ -1515,7 +1606,14 @@ function report() {
         ? [
             g.name + " · build " + (s.build || "?"),
             s.mods.length + " installed entries",
-            ...r.findings.slice(0, 5).map((x) => x.join(" · ")),
+            // Severity, title, mods and next step: no ids or rule keys.
+            ...r.findings
+              .slice(0, 5)
+              .map(([, sev, , title, mods, action]) =>
+                [medium(sev), title, mods, action && "Next: " + action]
+                  .filter(Boolean)
+                  .join(" · "),
+              ),
             ...(r.associations
               ?.slice(0, 3)
               .map((x) => "Log association: " + x.name) || []),
@@ -1528,10 +1626,47 @@ function report() {
           );
   if (fmt === 4) str = clean(str);
   return fmt === 3
-    ? '<!doctype html><meta charset="utf-8"><title>ModScope</title>' + pre(str)
+    ? '<!doctype html><meta charset="utf-8"><title>ModScope report</title>' +
+        html(clean(readable(r, true)))
     : str;
 }
+// The Markdown report as plain HTML: headings, lists and paragraphs.
+function html(md) {
+  let out = [],
+    items = [];
+  const flush = () =>
+    items.length && (out.push("<ul>" + items.join("") + "</ul>"), (items = []));
+  for (let line of md.split("\n")) {
+    let h = /^(#{1,3}) (.*)/.exec(line),
+      li = /^[-*] (.*)/.exec(line);
+    if (li) {
+      items.push("<li>" + esc(li[1]) + "</li>");
+      continue;
+    }
+    flush();
+    if (h) out.push(`<h${h[1].length}>${esc(h[2])}</h${h[1].length}>`);
+    else if (line.trim()) out.push("<p>" + esc(line) + "</p>");
+  }
+  flush();
+  return out.join("\n");
+}
 // Plain text and Markdown reports read as a summary rather than a data dump.
+// What kind of check produced a finding, in words, for the Evidence dialog.
+function ruleLabel(f) {
+  const by = {
+    files: "File comparison",
+    dependency: "Requirement check",
+    version: "Version check",
+    order: "Load order rule",
+    ck3: "Script definitions",
+    xcom: "XCOM configuration",
+    rimworld: "RimWorld definitions",
+    references: "Reference check",
+    syntax: "Syntax check",
+    loc: "Localisation keys",
+  };
+  return by[String(f.rule || "").split(".")[0]] || f.category + " check";
+}
 function readable(r, md) {
   const h = (t) => (md ? "## " + t : t + "\n" + "-".repeat(t.length)),
     li = (t) => (md ? "- " : "  • ") + t,
@@ -1602,7 +1737,12 @@ function reports() {
         select("format", formats, fmt),
         btn("Export report", "report", "", "primary"),
       ) +
-      pre(report()),
+      // The HTML report is shown as it will read; its text is escaped by html().
+      (fmt === 3
+        ? '<div class="report-html" tabindex="0">' +
+          report().replace(/^<!doctype html>.*?<\/title>/s, "") +
+          "</div>"
+        : pre(report())),
   );
 }
 // Shows which game data folder the last scan used and where it was found, so a wrong or
@@ -1689,8 +1829,14 @@ function settings() {
           ? "<small>Environment report: lists which launcher files exist and how they are structured, so ModScope can be matched to your setup. It contains no mod or playset names, and home and Documents paths are replaced with placeholders. Review it before sharing.</small>"
           : "") +
         row(
-          field("version", "Game version", g.version, "e.g. 1.12.4"),
-          field("limit", "Text limit per file (KiB)", g.limit || 1024),
+          field(
+            "version",
+            "Game version",
+            g.version,
+            s?.version ? "Detected: " + s.version : "e.g. 1.12.4",
+          ),
+          // A number box shows the 16–4096 range instead of clamping silently.
+          `<label class="field"><small>Text limit per file (KiB)</small><input id="limit" type="number" min="16" max="4096" step="1" aria-label="Text limit per file (KiB)" value="${esc(g.limit || 1024)}"></label>`,
           btn("Save & scan", "apply"),
         ) +
         esc(
@@ -1708,7 +1854,7 @@ function settings() {
     ) +
     panel(
       "Local rules",
-      '<p>JSON array. Each entry requires game, mod, other and type (requires, before, after, incompatible, optional or patch). Optional SemVer range, otherRange, gameRange, source and action. Save replaces this game’s collection.</p><textarea id="rules">' +
+      '<p>JSON array. Each entry requires game, mod, other and type (requires, before, after, incompatible, optional or patch). Optional SemVer range, otherRange, gameRange, source and action. Save replaces this game’s collection.</p><label class="sr-only" for="rules">Local rules (JSON)</label><textarea id="rules" aria-label="Local rules (JSON)">' +
         esc(JSON.stringify(g.rules || [], null, 2)) +
         "</textarea>" +
         row(
@@ -1748,9 +1894,20 @@ async function output(text, ext = "json") {
   if (file)
     toast("Export saved. " + file, { html: btn("Reveal in folder", "reveal") });
 }
-let comparing = [];
+let comparing = [],
+  inspecting = null;
+// A compared file by the mod that ships it (or the game), not by its full path.
+function whose(path) {
+  if (s.vanilla && path.startsWith(s.vanilla + "/"))
+    return "Game files · " + path.slice(s.vanilla.length + 1);
+  let m = s.mods
+    .filter((x) => x.path && path.startsWith(x.path))
+    .sort((a, b) => b.path.length - a.path.length)[0];
+  return m ? m.name + " · " + path.slice(m.path.length + 1) : path;
+}
 function inspect(i) {
   let f = s.findings[i];
+  inspecting = i;
 
   comparing = [
     ...new Set(
@@ -1788,7 +1945,7 @@ function inspect(i) {
         "</span>",
       esc(confidence(f.strength)) + " confidence",
       esc(f.scope || "Scope unknown"),
-      esc(f.rule || f.category),
+      esc(ruleLabel(f)),
     ) +
       info("Why this matters", f.explanation) +
       info("Predicted effect", f.consequence) +
@@ -1819,8 +1976,8 @@ function inspect(i) {
       (comparing.length >= 2
         ? "<p>Compare loose text providers up to 256 KiB. The base file may be absent.</p>" +
           row(
-            select("left", comparing, 0),
-            select("right", comparing, 1),
+            select("left", comparing.map(whose), 0),
+            select("right", comparing.map(whose), 1),
             btn("Compare text", "diff"),
           )
         : "") +
@@ -1829,11 +1986,20 @@ function inspect(i) {
         select("label", labels, status(f)),
         btn("Save label", "label", i),
       ) +
-      "<details><summary>Technical evidence</summary>" +
-      pre(f) +
-      "</details>",
+      // Filled when opened: the largest finding took half a second to print.
+      `<details data-lazy="finding" data-i="${i}"><summary>Technical evidence</summary></details>`,
   );
 }
+document.addEventListener(
+  "toggle",
+  (e) => {
+    const x = e.target;
+    if (x.dataset?.lazy !== "finding" || !x.open || x.dataset.filled) return;
+    x.dataset.filled = "1";
+    x.insertAdjacentHTML("beforeend", pre(s.findings[+x.dataset.i]));
+  },
+  true,
+);
 function showMods(ids) {
   modal(
     "Mod inspector",
@@ -1845,7 +2011,7 @@ function showMods(ids) {
             s.findings
               .filter((x) => x.ids.includes(i))
               .slice(0, 80)
-              .map(finding)
+              .map((f) => finding(f))
               .join(""),
         ),
       )
@@ -2121,14 +2287,24 @@ async function action(a, i) {
           }
       return modal(
         "Shared findings per pair",
-        pre([...pairs].sort((a, b) => b[1] - a[1]).slice(0, 300)),
+        table(
+          ["Pair", "Shared findings"],
+          [...pairs]
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 300)
+            .map(([k, n]) => tr([esc(k), n.toLocaleString()]))
+            .join(""),
+        ),
       );
     }
     case "diff": {
-      let r = await call("compare", [
-        comparing[val("left")],
-        comparing[val("right")],
-      ]);
+      let left = comparing[val("left")],
+        right = comparing[val("right")],
+        r = await call("compare", [left, right]);
+      // Name the two sides by mod in the unified diff headers.
+      r.diff = r.diff
+        .replace(/^--- Left/m, "--- " + whose(left))
+        .replace(/^\+\+\+ Right/m, "+++ " + whose(right));
       let lines = (t) =>
         pre(
           t
@@ -2138,10 +2314,18 @@ async function action(a, i) {
         );
       return modal(
         "Text comparison",
-        '<div class="split">' +
+        (inspecting != null
+          ? row(btn("Back to evidence", "finding", inspecting))
+          : "") +
+          '<div class="split"><div><h3>' +
+          esc(whose(left)) +
+          "</h3>" +
           lines(r.a) +
+          "</div><div><h3>" +
+          esc(whose(right)) +
+          "</h3>" +
           lines(r.b) +
-          "</div>" +
+          "</div></div>" +
           "<pre>" +
           r.diff
             .split("\n")
@@ -2301,7 +2485,7 @@ async function action(a, i) {
       return;
     }
     case "recent":
-      detected = await job("logs", { path: s.logs });
+      detected = await call("logs-list", { path: s.logs });
       if (!detected.length) toast("No logs found. Add a folder in Settings.");
       return render();
     case "watch":
@@ -2311,13 +2495,18 @@ async function action(a, i) {
       } else {
         if (!s.logs.length) throw Error("Add a log folder and rescan first.");
         watcher = setInterval(async () => {
-          if (busy || dlg.open) return;
+          if (dlg.open) return;
           try {
-            let items = await job("logs", { path: s.logs });
+            // A direct read-only call, not a job: it never blocks or hides
+            // anything, and never makes a running flow fail.
+            let items = await call("logs-list", { path: s.logs });
             if (JSON.stringify(items) !== JSON.stringify(detected)) {
               detected = items;
               if (page === 6) render();
-              toast("Diagnostic files changed. Review in Diagnose › Crashes.");
+              if (foot.hidden || foot.className !== "sticky")
+                toast(
+                  "Diagnostic files changed. Review in Diagnose › Crashes.",
+                );
             }
           } catch (e) {
             error(e);
@@ -2409,7 +2598,8 @@ async function action(a, i) {
     case "capture":
       d.profiles.unshift({
         ...snapshot(s),
-        name: val("profile") || date(s.time),
+        name: val("profile") || "Snapshot " + (d.profiles.length + 1),
+        captured: Date.now(),
         id: crypto.randomUUID(),
         game: g.id,
         pins: g.pins,
@@ -2508,6 +2698,12 @@ async function action(a, i) {
   await persist();
   render();
 }
+function modalNote(message) {
+  let p = document.createElement("p");
+  p.textContent = message;
+  p.className = "note";
+  dlg.append(p);
+}
 function error(e) {
   e = e instanceof Error ? e : new Error(String(e));
   // Electron prefixes IPC failures with "Error invoking remote method 'call': Error: ".
@@ -2515,11 +2711,23 @@ function error(e) {
     /^Error invoking remote method '[^']*': (Error: )?/,
     "",
   );
+  // Expected outcomes (a choice not made, a file of the wrong kind) are notices,
+  // not errors.
+  if (
+    e.notice ||
+    /^(?:Not a plaintext save|Nothing (?:is )?(?:selected|to)|Turn at least one|Choose (?:a|an|at least)|Enter a|Select (?:a|at least)|Two or more|No (?:supported logs|logs) found|Add a)/i.test(
+      message,
+    )
+  )
+    return dlg.open ? modalNote(message) : toast(message);
   lastError = [
     "ModScope error " + new Date().toISOString(),
     "Game: " + (g?.name || "none"),
     "Message: " + message,
-    e.stack ? "\n" + e.stack : "",
+    e.stack
+      ? "\n" +
+        e.stack.replace(/Error invoking remote method '[^']*': (Error: )?/g, "")
+      : "",
   ].join("\n");
   if (dlg.open) {
     let p = document.createElement("p");
@@ -2566,14 +2774,20 @@ document.onchange = (e) => {
   offset = 0;
   render();
 };
+// Search redraws about 150 ms after the last key, not on every key.
+let searchTimer;
 document.oninput = (e) => {
   if (e.target.id === "search") {
-    let caret = e.target.selectionStart;
     q = e.target.value;
     offset = 0;
-    render();
-    $("#search").focus();
-    $("#search").setSelectionRange(caret, caret);
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      let box = $("#search"),
+        caret = box?.selectionStart ?? q.length;
+      render();
+      $("#search")?.focus();
+      $("#search")?.setSelectionRange(caret, caret);
+    }, 150);
   }
 };
 document.ondragover = (e) => e.preventDefault();
