@@ -1795,6 +1795,8 @@ const customPaths = [
   "489830",
   "377160",
 ];
+// Every game with a definition in core/games (marked by discovery).
+const defined = () => g.supported || customPaths.includes(g.id);
 const field = (id, label, v = "", hint = label) =>
   `<label class="field"><small>${esc(label)}</small><input id="${id}" placeholder="${esc(hint)}" aria-label="${esc(label)}" value="${esc(v)}"></label>`;
 // Custom paths as a readable list instead of a raw JSON dump.
@@ -1828,8 +1830,8 @@ function settings() {
         userFolder(s?.userDir) +
         overrides() +
         row(
-          customPaths.includes(g.id) ? btn("Change data folder", "user") : "",
-          customPaths.includes(g.id) ? btn("Activation file", "config") : "",
+          defined() ? btn("Change data folder", "user") : "",
+          defined() ? btn("Activation file", "config") : "",
           btn("Add log folder", "logs"),
           g.id === "1158310"
             ? btn("Export environment report", "envreport")

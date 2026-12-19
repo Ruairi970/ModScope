@@ -1,0 +1,23 @@
+{
+  "id": "1158310",
+  "title": "Crusader Kings III",
+  "family": "paradox",
+  "userDir": "Paradox Interactive/Crusader Kings III",
+  "mods": [
+    "{user}/mod"
+  ],
+  "vanilla": [
+    "{game}/game"
+  ],
+  "activation": {
+    "file": "{user}/dlc_load.json",
+    "format": "paradox-dlc-load"
+  },
+  "metadata": "paradox-descriptor",
+  "version": {
+    "file": "{game}/launcher/launcher-settings.json",
+    "format": "paradox-launcher-settings"
+  },
+  "coverage": "Clausewitz blocks, event IDs, references, localisation, replace_path, dlc_load.json",
+  "precedence": "Loose-path and replacement evidence"
+}

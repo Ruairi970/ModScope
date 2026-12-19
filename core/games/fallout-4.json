@@ -1,0 +1,33 @@
+{
+  "id": "377160",
+  "title": "Fallout 4",
+  "userDir": "My Games/Fallout4",
+  "mods": [
+    "{game}/Data"
+  ],
+  "vanilla": [
+    "{game}/Data"
+  ],
+  "activation": {
+    "file": "{local}/Fallout4/plugins.txt",
+    "format": "plugins-txt",
+    "testFileInis": [
+      "Fallout4.ini",
+      "Fallout4Custom.ini"
+    ]
+  },
+  "metadata": "tes4-plugin",
+  "implicitPlugins": [
+    "Fallout4.esm",
+    "DLCRobot.esm",
+    "DLCworkshop01.esm",
+    "DLCCoast.esm",
+    "DLCworkshop02.esm",
+    "DLCworkshop03.esm",
+    "DLCNukaWorld.esm",
+    "DLCUltraHighResolution.esm"
+  ],
+  "creationClub": "{game}/Fallout4.ccc",
+  "coverage": "Loose plugin headers and masters, plugins.txt",
+  "precedence": "Plugin requirements only"
+}

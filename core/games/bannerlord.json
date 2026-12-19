@@ -1,0 +1,18 @@
+{
+  "id": "261550",
+  "title": "Bannerlord",
+  "userDir": "Mount and Blade II Bannerlord",
+  "mods": [
+    "{game}/Modules"
+  ],
+  "activation": {
+    "file": "{user}/Configs/LauncherData.xml",
+    "format": "bannerlord-launcherdata"
+  },
+  "metadata": "bannerlord-submodule",
+  "version": {
+    "file": "{game}/bin/Win64_Shipping_Client/Version.xml",
+    "format": "bannerlord-version"
+  },
+  "coverage": "SubModule XML, requirements, LauncherData singleplayer"
+}

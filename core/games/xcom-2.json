@@ -1,0 +1,18 @@
+{
+  "id": "268500",
+  "title": "XCOM 2",
+  "userDir": "My Games/XCOM2",
+  "mods": [
+    "{game}/XComGame/Mods"
+  ],
+  "activation": {
+    "file": "{user}/XComGame/Config/XComModOptions.ini",
+    "format": "xcom-modoptions"
+  },
+  "metadata": "xcommod",
+  "logs": [
+    "{user}/XComGame/Logs"
+  ],
+  "coverage": "XComMod, class overrides, INI arrays, XComModOptions.ini",
+  "precedence": "INI operations only"
+}

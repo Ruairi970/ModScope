@@ -263,7 +263,8 @@ function arrange(mods, edges, pins, issue, invalid) {
   return { result, preview };
 }
 function supported(version, range) {
-  let parts = String(range).trim().split("."),
+  // Paradox descriptors write "v3.*" as often as "3.*".
+  let parts = String(range).trim().replace(/^v/i, "").split("."),
     actual = String(version).trim().split(".");
   if (
     !parts.every((x) => /^(?:\d+|\*|x)$/i.test(x)) ||
@@ -347,7 +348,7 @@ function graph(g, mods, issue) {
     if (
       g.version &&
       m.supported &&
-      g.id === "1158310" &&
+      require("./games").paradox(g.id) &&
       supported(g.version, m.supported) === false
     )
       issue(

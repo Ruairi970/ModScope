@@ -1,11 +1,14 @@
 # Unreleased
 
-Shared knowledge and outside tools
+Shared knowledge, outside tools and more games
 
 - **Community rules** (Settings). Add a shared rules list and ModScope uses it for any mod in your list: a ModScope rules file, RimSort's community rules for RimWorld, or LOOT's masterlist for Skyrim SE and Fallout 4. Your local rules still win for the same pair of mods. Lists can carry notes about a mod, shown as Advice findings. CK3's sourced rules moved from code to `core/rules/1158310.json`. [How it works](docs/Community-rules.md)
 - **Check with ck3-tiger** (Compatibility → Findings, CK3). Runs your own ck3-tiger on the whole mod list and lists which mods have the most serious reports.
 - **Check Workshop online** (Mods → Installed). After asking, looks up each Workshop mod on Steam and lists ones that were removed, banned, have an update Steam has not downloaded, or changed in the last 7 days.
 - Parser fix: tagged blocks such as `color = hsv { … }` are read as one value, as the game reads them. Found by a new test that checks ModScope's parser against jomini.
+- **Each game is now a data file** in `core/games/`. Folders, activation file, mod description format, version file and logs are read from it, so a game that uses formats ModScope already knows needs no code. [Field reference](docs/Adapters.md)
+- **New: Stellaris, Hearts of Iron IV, Europa Universalis IV, Imperator: Rome** through the shared Paradox launcher formats (descriptor.mod, dlc_load.json, launcher playsets), and **Victoria 3 and Europa Universalis V** through `.metadata/metadata.json` and `content_load.json`. Their mods get requirements, load order, version checks, load-order file priority and a comparison of every top-level object in `common/` and `events/` across mods.
+- `supported_version` values written as `v3.*` are now checked like `3.*`.
 - ModScope now has an MIT licence, and THIRD-PARTY-NOTICES.md lists the outside tools and data it uses.
 
 # ModScope 0.5.0

@@ -11,7 +11,7 @@ function engineFor(id) {
   return { ...require("./" + spec[0]), matches: spec[1] };
 }
 const meta = (path) =>
-  /^(?:thumbnail\.(?:png|jpg)|descriptor\.mod|modpreview\.jpg|[^/]+\.xcommod|readme(?:\.\w+)?|changelog(?:\.\w+)?|about\/(?:about\.xml|preview\.png|publishedfileid\.txt|manifest\.xml|modicon\.png))$/.test(
+  /^(?:thumbnail\.(?:png|jpg)|descriptor\.mod|modpreview\.jpg|[^/]+\.xcommod|\.metadata\/metadata\.json|readme(?:\.\w+)?|changelog(?:\.\w+)?|about\/(?:about\.xml|preview\.png|publishedfileid\.txt|manifest\.xml|modicon\.png))$/.test(
     path,
   );
 function fileAnalysis({ g, a, mods, db, issue, order }) {
@@ -32,7 +32,7 @@ function fileAnalysis({ g, a, mods, db, issue, order }) {
     let loose = active.every((x) => !x.file.includes("!")),
       ordered =
         loose &&
-        g.id === "1158310" &&
+        require("./games").paradox(g.id) &&
         active.length >= 2 &&
         active.every((x) => mods[x.i].pos) &&
         new Set(active.map((x) => mods[x.i].pos)).size === active.length;

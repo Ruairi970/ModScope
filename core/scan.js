@@ -517,10 +517,9 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
           : a.configs.length
             ? "Local activation hints. Confirm in launcher."
             : "Unknown until confirmed",
-        "File priority":
-          g.id === "1158310"
-            ? "Last known enabled loose provider only"
-            : "Unknown. No general winner inferred.",
+        "File priority": require("./games").paradox(g.id)
+          ? "Last known enabled loose provider only"
+          : "Unknown. No general winner inferred.",
         Runtime: "Guided tests only",
         ...a.capabilities,
       },
