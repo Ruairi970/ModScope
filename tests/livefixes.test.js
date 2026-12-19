@@ -16,10 +16,7 @@ const fixture = require("./fixture"),
 // Steam leaves some CK3 mods. Mod 1 requires it by a slightly different title.
 function ck3() {
   let t = fixture();
-  t.put(
-    j(t.content, "77/common/b.txt"),
-    "steel = 1",
-  );
+  t.put(j(t.content, "77/common/b.txt"), "steel = 1");
   t.put(
     j(t.user, "mod/ugc_77.mod"),
     'name="Valyrian Steel"\nversion="1.0"\nsupported_version="1.19.*"\npath="' +
@@ -83,7 +80,10 @@ test("a crash log from another game version is flagged", async () => {
   let t = ck3(),
     s = await scan(t.g, t.db),
     log = j(t.user, "crashes/ck3_1/exception.txt");
-  t.put(log, "Version: 1.21.2\nUnhandled Exception C0000005 (ACCESS_VIOLATION)\n");
+  t.put(
+    log,
+    "Version: 1.21.2\nUnhandled Exception C0000005 (ACCESS_VIOLATION)\n",
+  );
   let r = await diagnose([log], s),
     g = r.groups.find((x) => x.category === "Game version mismatch");
   assert.ok(g, r.groups.map((x) => x.key).join("\n"));
@@ -178,10 +178,7 @@ test("Irony collections are read from Irony's own database", () => {
       [2, "2", "mod/ugc_2.mod"],
     ],
   );
-  assert.equal(
-    irony.activePlayset({ ironyData: j(dir, "none") }).ok,
-    false,
-  );
+  assert.equal(irony.activePlayset({ ironyData: j(dir, "none") }).ok, false);
 });
 
 test("Stability Lab verification is not blocked by scan size-limit notes", () => {
@@ -197,7 +194,10 @@ test("Stability Lab verification is not blocked by scan size-limit notes", () =>
       mods: s.mods.map((m) => ({ ...m })),
       errors: ["Index limits reached: dna_data too large"],
     };
-  assert.equal(Trials.verify(s, fresh, [0, 1]).status, "Automatically verified");
+  assert.equal(
+    Trials.verify(s, fresh, [0, 1]).status,
+    "Automatically verified",
+  );
   fresh.errors.push("Active list entry has no indexed provider: mod/ugc_9.mod");
   assert.equal(Trials.verify(s, fresh, [0, 1]).status, "Unavailable");
 });

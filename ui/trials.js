@@ -1,7 +1,6 @@
 // The planner consumes observations only. A proposed list never advances the verified state.
 const Trials = (() => {
-  const ACTIVATION =
-    /activation|active list|load list|no indexed provider/i;
+  const ACTIVATION = /activation|active list|load list|no indexed provider/i;
   const key = (a) => a.join(","),
     same = (a, b) => key(a) === key(b),
     active = (s) =>
