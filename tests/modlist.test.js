@@ -161,3 +161,67 @@ test("Unsupported game: backups work, switching is refused", async () => {
   ml.restore(g, data, { mods: [] }, { id: b.id });
   assert.equal(fs.readFileSync(file, "utf8"), "*A.esp\n");
 });
+
+test("the pre-test backup survives 31 more applies and the returned hash matches disk", async () => {
+  const f = fixture(),
+    data = tmp(),
+    file = j(f.user, "dlc_load.json");
+  // A BOM must not break the returned hash.
+  fs.writeFileSync(file, "\uFEFF" + fs.readFileSync(file, "utf8"));
+  const original = fs.readFileSync(file);
+  let s = await scan(f.g, f.db);
+  const k1 = by(s, "Kingdom 1"),
+    k2 = by(s, "Kingdom 2"),
+    k3 = by(s, "Kingdom 3");
+  let first = ml.apply(f.g, data, s, { ids: [k1, k3], test: true });
+  assert.equal(
+    first.sha,
+    require("crypto")
+      .createHash("sha256")
+      .update(fs.readFileSync(file))
+      .digest("hex"),
+  );
+  let base = first.sha;
+  for (let n = 0; n < 31; n++) {
+    let r = ml.apply(f.g, data, s, {
+      ids: n % 2 ? [k1, k3] : [k2, k3],
+      base,
+    });
+    base = r.sha;
+  }
+  let l = ml.list(f.g, data, s);
+  assert.ok(l.backups.some((b) => b.id === first.backup && b.kind === "test"));
+  assert.ok(l.backups.filter((b) => b.kind === "auto").length <= 30);
+  ml.restore(f.g, data, s, { id: first.backup });
+  assert.deepEqual(fs.readFileSync(file), original);
+});
+
+test("RimWorld: a list that drops Core is refused", async () => {
+  const root = tmp(),
+    dir = j(root, "game"),
+    user = j(root, "user"),
+    data = tmp(),
+    db = j(root, "index.db");
+  const about = (path, id, name) =>
+    put(
+      j(path, "About/About.xml"),
+      `<ModMetaData><packageId>${id}</packageId><name>${name}</name></ModMetaData>`,
+    );
+  about(j(dir, "Data/Core"), "Ludeon.RimWorld", "Core");
+  about(j(dir, "Mods/A"), "author.a", "Mod A");
+  put(j(dir, "Version.txt"), "1.5.4104 rev435");
+  const file = j(user, "Config/ModsConfig.xml");
+  put(
+    file,
+    "<ModsConfigData><activeMods><li>ludeon.rimworld</li><li>author.a</li></activeMods></ModsConfigData>",
+  );
+  const before = fs.readFileSync(file);
+  const g = { id: "294100", name: "RimWorld", dir, user };
+  let s = await scan(g, db);
+  assert.ok(s.mods[by(s, "Core")].builtin);
+  assert.throws(
+    () => ml.apply(g, data, s, { ids: [by(s, "Mod A")] }),
+    /part of the game/,
+  );
+  assert.deepEqual(fs.readFileSync(file), before);
+});

@@ -1127,6 +1127,7 @@ const Guide = (() => {
         const r = await ModLists.write(
           p.ids,
           "Before trial " + (t.history.length + 1),
+          { test: !d.modlist?.testing },
         );
         const x = (d.modlist ??= { off: [], keep: [], testing: null });
         x.testing ??= {
