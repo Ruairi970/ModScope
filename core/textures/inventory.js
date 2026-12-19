@@ -86,7 +86,7 @@ function vanilla(dir, progress = () => {}) {
   return { formats: out, count, found: true };
 }
 // Every DDS among enabled mods: who wins, what it costs.
-function inventory(s, progress = () => {}) {
+function inventory(s, progress = () => {}, { headers = true } = {}) {
   let { list, lean } = ordered(s),
     byPath = new Map(),
     notes = [],
@@ -128,6 +128,10 @@ function inventory(s, progress = () => {}) {
     );
     if (hider) {
       hidden.push({ path, mod: win.mod, by: hider.i, size: win.size });
+      continue;
+    }
+    if (!headers) {
+      winners.push({ path, rel: win.rel, abs: win.abs, mod: win.mod });
       continue;
     }
     let st;

@@ -218,6 +218,7 @@ function library() {
   let t = fixture(),
     put = (id, rel, o) => t.put(j(t.content, id, ...rel.split("/")), make(o));
   vanillaGfx(t);
+  fs.mkdirSync(j(t.user, "mod"), { recursive: true });
   put("2", "gfx/models/a/big_diffuse.dds", {
     width: 4096,
     height: 4096,
@@ -402,4 +403,206 @@ test("planning 50,000 textures reads only headers and is quick", async () => {
   assert.equal(p.total.n, 50000);
   assert.ok(ms < 60000, "took " + ms + " ms");
   console.log("# planned 50,000 textures in " + ms + " ms");
+});
+
+// ---- Phase 2: build, manifest, status and removal ----
+const lean = require("../core/textures");
+const builder = require("../core/textures/build");
+const manifest = require("../core/textures/manifest");
+const crypto = require("crypto");
+// SHA-256 of every file under a folder, by relative path.
+function tree(root) {
+  let out = {};
+  for (let [f] of builder.walk(root))
+    out[require("path").relative(root, f)] = crypto
+      .createHash("sha256")
+      .update(fs.readFileSync(f))
+      .digest("hex");
+  return out;
+}
+const SAFE = { cap: 2048, categories: {}, mods: {} };
+
+test("build writes verified smaller copies and never touches sources", async () => {
+  let t = library(),
+    s = await scan(t.g, t.db),
+    before = tree(t.content),
+    game = tree(t.dir),
+    dest = j(t.root, "out");
+  fs.mkdirSync(dest);
+  let p = planner.plan(s);
+  for (let threads of [0, 2]) {
+    let r = await lean.build(
+      s,
+      t.g,
+      { parent: dest, settings: SAFE, orderHash: p.orderHash },
+      () => {},
+      { threads },
+    );
+    assert.equal(r.ok, true);
+    assert.equal(r.files, 2);
+    assert.equal(r.saved, 16777216 + 8388608);
+    if (threads === 2)
+      assert.equal(r.reused, 2, "second build reuses the first");
+  }
+  let out = j(dest, "ModScope-Lean-Textures");
+  let big = fs.readFileSync(j(out, "gfx/models/a/big_diffuse.dds")),
+    src = fs.readFileSync(j(t.content, "1", "gfx/models/a/big_diffuse.dds"));
+  assert.equal(dds.parse(big).width, 2048);
+  assert.ok(big.subarray(128).equals(src.subarray(128 + 4096 * 4096)));
+  // Case is preserved.
+  assert.ok(fs.existsSync(j(out, "gfx/models/b/Shield_Diffuse.dds")));
+  let desc = fs.readFileSync(j(out, "descriptor.mod"), "utf8");
+  assert.match(desc, /name="ModScope Lean Textures"/);
+  assert.match(desc, /tags=\{\n\t"Graphics"\n\}/);
+  let m = manifest.read(out);
+  assert.equal(m.kind, "lean-textures");
+  let e = m.files.find((f) => f.path === "gfx/models/a/big_diffuse.dds");
+  assert.equal(e.op, "strip:1");
+  assert.deepEqual(e.after, { w: 2048, h: 2048, mips: 12, format: "BC3" });
+  assert.deepEqual(manifest.differences(out, m, { full: true }), []);
+  // Nothing in the mods or the game changed; no staging folders are left.
+  assert.deepEqual(tree(t.content), before);
+  assert.deepEqual(tree(t.dir), game);
+  assert.deepEqual(fs.readdirSync(dest), ["ModScope-Lean-Textures"]);
+});
+
+test("build refuses unsafe destinations, changed order and foreign folders", async () => {
+  let t = library(),
+    s = await scan(t.g, t.db),
+    p = planner.plan(s);
+  const no = (parent, re, extra = {}) =>
+    assert.rejects(
+      lean.build(
+        s,
+        t.g,
+        { parent, settings: SAFE, orderHash: p.orderHash, ...extra },
+        () => {},
+        { threads: 0 },
+      ),
+      re,
+    );
+  await no(j(t.content, "1"), /outside your mods/);
+  await no(t.content, /outside your mods/);
+  await no(j(t.dir, "game"), /outside your mods/);
+  await no(t.user, /outside your mods/);
+  let dest = j(t.root, "dest");
+  fs.mkdirSync(j(dest, "ModScope-Lean-Textures"), { recursive: true });
+  await no(dest, /not built by ModScope/);
+  let other = j(t.root, "other");
+  fs.mkdirSync(other);
+  await no(other, /changed since you planned/, { orderHash: "x" });
+  await no(other, /cap of/, { settings: { cap: 512 } });
+  assert.deepEqual(fs.readdirSync(other), []);
+});
+
+test("status finds changed sources, lost winners and a lean mod that is not last", async () => {
+  let t = library(),
+    s = await scan(t.g, t.db),
+    dest = j(t.root, "out");
+  fs.mkdirSync(dest);
+  let r = await lean.build(
+    s,
+    t.g,
+    { parent: dest, settings: SAFE, register: true },
+    () => {},
+    { threads: 0 },
+  );
+  assert.equal(r.launcher, j(t.user, "mod", "ModScope-Lean-Textures.mod"));
+  assert.match(
+    fs.readFileSync(r.launcher, "utf8"),
+    /path=".*ModScope-Lean-Textures"/,
+  );
+  let [x] = lean.status(s, [r.dir]);
+  assert.equal(x.state, "Current", x.reasons.join("; "));
+  // Enable the lean mod, but not last; mod 3 then ships one of its textures.
+  t.put(
+    j(t.user, "dlc_load.json"),
+    JSON.stringify({
+      enabled_mods: [
+        "mod/ugc_2.mod",
+        "mod/ugc_1.mod",
+        "mod/ModScope-Lean-Textures.mod",
+        "mod/ugc_3.mod",
+      ],
+    }),
+  );
+  t.put(
+    j(t.content, "3", "gfx/models/a/big_diffuse.dds"),
+    make({ width: 4096, height: 4096, mips: 13, format: "BC1" }),
+  );
+  let edited = j(t.content, "1", "gfx/models/b/Shield_Diffuse.dds"),
+    buf = fs.readFileSync(edited);
+  buf[200] ^= 1;
+  fs.writeFileSync(edited, buf);
+  let s2 = await scan(t.g, t.db);
+  assert.ok(
+    s2.mods.some(
+      (m) => m.path && fs.existsSync(j(m.path, "modscope-lean.json")),
+    ),
+    "scan sees the lean mod",
+  );
+  [x] = lean.status(s2, [r.dir]);
+  assert.equal(x.state, "Stale");
+  assert.equal(x.installed, true);
+  let all = x.reasons.join("\n");
+  assert.match(all, /Shield_Diffuse\.dds: source changed/);
+  assert.match(all, /big_diffuse\.dds: Kingdom 3 now wins/);
+  assert.match(all, /not last in the load order: Kingdom 3/);
+  // The plan ignores the lean mod's own files.
+  assert.ok(!planner.analyse(s2).items.some((i) => i.modPath === r.dir));
+});
+
+test("removal deletes only matching files and the launcher file", async () => {
+  let t = library(),
+    s = await scan(t.g, t.db),
+    dest = j(t.root, "out");
+  fs.mkdirSync(dest);
+  let r = await lean.build(
+    s,
+    t.g,
+    { parent: dest, settings: SAFE, register: true },
+    () => {},
+    { threads: 0 },
+  );
+  let shield = j(r.dir, "gfx/models/b/Shield_Diffuse.dds");
+  let b = fs.readFileSync(shield);
+  b[300] ^= 1;
+  fs.writeFileSync(shield, b);
+  fs.writeFileSync(j(r.dir, "notes.txt"), "mine");
+  assert.equal(lean.status(s, [r.dir])[0].state, "Edited");
+  let x = lean.remove(r.dir);
+  assert.equal(x.kept.length, 2);
+  assert.ok(fs.existsSync(shield));
+  assert.ok(fs.existsSync(j(r.dir, "notes.txt")));
+  assert.ok(!fs.existsSync(j(r.dir, "gfx/models/a/big_diffuse.dds")));
+  assert.ok(!fs.existsSync(j(r.dir, "descriptor.mod")));
+  assert.ok(!fs.existsSync(j(t.user, "mod", "ModScope-Lean-Textures.mod")));
+  assert.ok(
+    fs.existsSync(j(r.dir, "modscope-lean.json")),
+    "manifest stays with what is left",
+  );
+  // A clean build removes completely.
+  fs.rmSync(r.dir, { recursive: true });
+  let r2 = await lean.build(
+    s,
+    t.g,
+    { parent: dest, settings: SAFE },
+    () => {},
+    { threads: 0 },
+  );
+  assert.deepEqual(lean.remove(r2.dir).kept, []);
+  assert.deepEqual(fs.readdirSync(dest), []);
+});
+
+test("leftovers of a cancelled build are cleaned; other folders are not", () => {
+  let root = fs.mkdtempSync(j(require("os").tmpdir(), "lean-"));
+  let staged = j(root, builder.STAGING + "abcd"),
+    stranger = j(root, builder.STAGING + "beef");
+  fs.mkdirSync(j(staged, "gfx"), { recursive: true });
+  fs.writeFileSync(j(staged, builder.MARK), "x");
+  fs.writeFileSync(j(staged, "gfx/a.dds"), "x");
+  fs.mkdirSync(stranger);
+  fs.writeFileSync(j(stranger, "keep.txt"), "x");
+  assert.deepEqual(lean.cleanup(root), [staged]);
+  assert.ok(fs.existsSync(j(stranger, "keep.txt")));
 });

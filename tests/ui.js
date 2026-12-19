@@ -208,10 +208,32 @@ async function scan(a) {
     await visit(16);
     await click("lean-enable");
     await click("lean-plan");
-    await w.getByText(/textures planned/).waitFor();
+    await w.getByText(/texture planned/).waitFor();
     await w.getByText(/could cut about/).waitFor();
     assert.match(await w.locator(".big").innerText(), /16\.0 MB/);
     await snap("lean-textures");
+    assert.deepEqual(fs.readFileSync(config), original);
+    const leanOut = p.join(f.root, "lean-out");
+    fs.mkdirSync(leanOut);
+    await dialogPath(leanOut);
+    await click("lean-build");
+    await click("lean-build-go");
+    await w.getByText(/Lean mod built and verified/).waitFor();
+    assert.ok(
+      fs.existsSync(
+        p.join(
+          leanOut,
+          "ModScope-Lean-Textures/gfx/models/ui_test/big_diffuse.dds",
+        ),
+      ),
+    );
+    await snap("lean-built");
+    await click("lean-status");
+    await w.locator("span.good", { hasText: "Current" }).waitFor();
+    await click("lean-remove", 0);
+    await click("lean-remove-confirm", 0);
+    await w.getByText(/Lean mod removed/).waitFor();
+    assert.deepEqual(fs.readdirSync(leanOut), []);
     assert.deepEqual(fs.readFileSync(config), original);
     await visit(8);
     await w.locator("#profile").fill("Stable session");

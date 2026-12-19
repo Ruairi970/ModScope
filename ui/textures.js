@@ -23,6 +23,8 @@ const Lean = (() => {
       result: null,
       status: null,
     });
+  const count = (n, word) =>
+    Number(n || 0).toLocaleString() + " " + word + (n === 1 ? "" : "s");
   const SORTS = ["Saving", "Texture memory", "Load order", "Name"];
   // Bytes saved for one mod row under the current choices.
   function saving(r, x = st()) {
@@ -67,7 +69,7 @@ const Lean = (() => {
     return panel(
       "Summary",
       `<p class="big">Lean textures could cut about <b>${esc(size(t.all))}</b> of texture memory at a ${x.cap} cap.</p>` +
-        `<p>${esc(p.total.n.toLocaleString())} textures win the load order, using about ${esc(size(p.total.gpu))} of texture memory (${esc(size(p.total.files))} on disk). Safe changes: ${esc(size(t.safe))}. Assisted changes you turned on: ${esc(size(t.assisted))}.</p>` +
+        `<p>${esc(count(p.total.n, "texture"))} ${p.total.n === 1 ? "wins" : "win"} the load order, using about ${esc(size(p.total.gpu))} of texture memory (${esc(size(p.total.files))} on disk). Safe changes: ${esc(size(t.safe))}. Assisted changes you turned on: ${esc(size(t.assisted))}.</p>` +
         '<p class="note">These are estimates of texture memory (what Direct3D allocates for each texture), not of the game\'s total memory. Only a measured launch shows the real change.</p>' +
         stale +
         row(caps) +
@@ -223,6 +225,76 @@ const Lean = (() => {
           : ""),
     );
   }
+  const parentOf = (dir) => dir.replace(/[\\/][^\\/]+[\\/]?$/, "");
+  const steps = (r) =>
+    "<ol><li>In Irony Mod Manager, add <b>ModScope Lean Textures</b> at the very bottom of your collection" +
+    (r.launcher
+      ? " (ModScope added " + esc(r.launcher) + " so it is listed)"
+      : " (if Irony does not list it, press Check lean mods, then Add to launcher list)") +
+    ".</li><li>Apply the collection, then start the game.</li><li>To undo, disable the mod or remove it here. Textures carry no game state, so turning it on or off never affects saves.</li></ol>";
+  function resultView() {
+    const r = st().result;
+    if (!r) return "";
+    return panel(
+      "Lean mod built",
+      `<p>${esc(count(r.files, "smaller texture"))} in ${esc(r.dir)} (${esc(size(r.bytes))} on disk, ${esc(r.reused.toLocaleString())} reused from the last build). Estimated texture memory saved: <b>${esc(size(r.saved))}</b>.</p>` +
+        (r.launcherError
+          ? '<p class="High">The launcher file was not written: ' +
+            esc(r.launcherError) +
+            "</p>"
+          : "") +
+        steps(r) +
+        (r.failedCount
+          ? `<details><summary>${esc(r.failedCount)} textures left out (they failed a check and were not written)</summary><ul>${r.failed.map((x) => "<li><small>" + esc(x) + "</small></li>").join("")}</ul></details>`
+          : "") +
+        (r.notes?.length
+          ? `<details><summary>Skipped (${r.notes.length})</summary><ul>${r.notes.map((x) => "<li><small>" + esc(x) + "</small></li>").join("")}</ul></details>`
+          : ""),
+    );
+  }
+  function statusView() {
+    const list = st().status;
+    if (!list) return "";
+    if (!list.length)
+      return panel(
+        "Lean mods",
+        "<p>No lean mod found. Build one, or add the folder's parent as a mod folder and scan.</p>",
+      );
+    return panel(
+      "Lean mods",
+      list
+        .map(
+          (x, i) =>
+            row(
+              `<span class="${x.state === "Current" ? "good" : "High"}">${esc(x.state)}</span>`,
+              '<span class="grow">' + esc(x.dir) + "</span>",
+              x.state === "Unreadable" ? "" : btn("Rebuild", "lean-rebuild", i),
+              x.state === "Unreadable" || x.launcher
+                ? ""
+                : btn("Add to launcher list", "lean-register", i),
+              x.state === "Unreadable" ? "" : btn("Remove", "lean-remove", i),
+            ) +
+            (x.files != null
+              ? `<p>${esc(x.files.toLocaleString())} textures, cap ${esc(x.settings?.cap)} px, built ${esc(date(x.created))} for ${esc(x.gameVersion || "unknown version")}. Estimated saving ${esc(size(x.saved))}. ${x.installed ? (x.enabled ? "Enabled in the scanned load order." : "Installed, not enabled.") : "Not in the scanned mod list."}</p>`
+              : "") +
+            (x.reasons?.length
+              ? "<details" +
+                (x.reasons.length < 6 ? " open" : "") +
+                "><summary>Why (" +
+                x.reasons.length +
+                ")</summary><ul>" +
+                x.reasons
+                  .map((r) => "<li><small>" + esc(r) + "</small></li>")
+                  .join("") +
+                "</ul></details>"
+              : ""),
+        )
+        .join("") +
+        (list.some((x) => x.state === "Stale")
+          ? "<p>A source texture or the load order changed. Rebuild before playing; until then the game may show an older copy of a changed texture.</p>"
+          : ""),
+    );
+  }
   function view() {
     const intro =
       "<p>Most of the memory Crusader Kings III needs while it loads goes to textures. Lean textures builds a separate mod, loaded last, with smaller copies of the heaviest textures at the same paths, so the game reads those instead. Every mod keeps working; no original file is edited. Textures carry no game state, so turning the mod on or off never affects saves.</p>" +
@@ -249,12 +321,22 @@ const Lean = (() => {
             "",
             "primary",
           ),
+          p ? btn("Build lean mod", "lean-build") : "",
+          btn("Check lean mods", "lean-status"),
           p ? btn("Export Markdown", "lean-export", 0) : "",
           p ? btn("Export JSON", "lean-export", 1) : "",
         ),
     );
-    if (!p) return head;
-    return head + summaryView() + modsView() + topView() + detailsView();
+    if (!p) return head + resultView() + statusView();
+    return (
+      head +
+      resultView() +
+      statusView() +
+      summaryView() +
+      modsView() +
+      topView() +
+      detailsView()
+    );
   }
   function markdown() {
     let x = st(),
@@ -299,6 +381,111 @@ const Lean = (() => {
           (x.plan.total.n === 1 ? " texture" : " textures") +
           " planned. No files were changed.",
       );
+    }
+    if (a === "build") {
+      let t = totals();
+      if (!t.all) throw Error("Nothing is selected at this cap.");
+      return modal(
+        "Build lean mod",
+        `<p>ModScope writes a new folder named ModScope-Lean-Textures, with about ${esc(size(t.all))} less texture memory, into a folder you choose next. Pick a fast local drive (an NVMe drive if you have one), outside your mods, game and launcher folders. Your mods are only read.</p>` +
+          check(
+            'id="lean-register"',
+            false,
+            "Also add ModScope-Lean-Textures.mod to " +
+              ((s.userDir?.path || "your Crusader Kings III folder") + "/mod") +
+              " so Irony and the launcher list it",
+          ) +
+          '<p class="muted">The mod is never enabled for you. You add it at the bottom of your Irony collection yourself.</p>' +
+          row(
+            btn("Choose folder and build", "lean-build-go", "", "primary"),
+            btn("Cancel", "close"),
+          ),
+      );
+    }
+    if (a === "build-go" || a === "rebuild") {
+      let register = a === "build-go" && !!$("#lean-register")?.checked,
+        target = a === "rebuild" ? x.status[i] : null;
+      dlg.close();
+      let parent = target ? parentOf(target.dir) : await pick();
+      if (!parent) return;
+      let req = target
+        ? { parent, settings: target.settings, rebuild: true }
+        : {
+            parent,
+            settings: settings(),
+            orderHash: x.plan.orderHash,
+            register,
+          };
+      try {
+        x.result = await job("textures-build", { s: lite(), path: req });
+      } catch (e) {
+        // A cancelled build leaves a marked staging folder; remove it now.
+        if (/stopped/i.test(e.message))
+          await job("textures-cleanup", { path: parent }).catch(() => {});
+        throw e;
+      }
+      x.built = [...new Set([x.result.dir, ...x.built])].slice(0, 10);
+      x.status = null;
+      await persist();
+      render();
+      return toast(
+        "Lean mod built and verified: " +
+          x.result.files.toLocaleString() +
+          " textures.",
+      );
+    }
+    if (a === "status") {
+      x.status = await job("textures-status", { s: lite(), path: x.built });
+      await persist();
+      return render();
+    }
+    if (a === "register") {
+      let r = await job("textures-register", {
+        s: lite(),
+        path: x.status[i].dir,
+      });
+      x.status[i].launcher = r.file;
+      await persist();
+      render();
+      return toast(
+        "Added " +
+          r.file +
+          ". Add the mod at the bottom of your Irony collection.",
+      );
+    }
+    if (a === "remove")
+      return modal(
+        "Remove lean mod",
+        "<p>Delete " +
+          esc(x.status[i].dir) +
+          "? ModScope deletes only the files it wrote whose contents are unchanged, plus its launcher file. Anything else stays and is listed. Disable the mod in Irony first.</p>" +
+          row(
+            btn("Remove", "lean-remove-confirm", i, "primary"),
+            btn("Cancel", "close"),
+          ),
+      );
+    if (a === "remove-confirm") {
+      dlg.close();
+      let dir = x.status[i].dir,
+        r = await job("textures-remove", { path: dir });
+      if (!r.kept.length) x.built = x.built.filter((y) => y !== dir);
+      x.status = null;
+      if (x.result?.dir === dir) x.result = null;
+      await persist();
+      render();
+      return r.kept.length
+        ? modal(
+            "Partly removed",
+            "<p>" +
+              esc(r.removed) +
+              " files removed. These were left in place:</p><ul>" +
+              r.kept
+                .slice(0, 50)
+                .map((k) => "<li>" + esc(k) + "</li>")
+                .join("") +
+              "</ul>",
+          )
+        : toast("Lean mod removed.");
     }
     if (a === "export" && x.plan)
       return output(
