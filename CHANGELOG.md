@@ -1,4 +1,17 @@
-# Unreleased · toward 0.4.0
+# ModScope 0.4.0
+
+Patch Builder for Crusader Kings III: object level, field level, checked against the game's rules
+
+- Rules researched for CK3 1.19 from the ck3-tiger validator (v1.19.0, the release for CK3 1.19) and the CK3 modding wiki, with links in [CK3 modding rules](docs/CK3-Modding-Rules.md). CK3 has no `INJECT:`/`REPLACE:` partial overrides (those are Victoria 3 and EU5), so patches never use them.
+- **Who wins each object.** For every trait, building, event, decision, scripted trigger or effect, define and localisation key that several mods define in different files, the plan shows the definition the game actually uses: by file name order across the game and every mod, with each folder's rule (last wins, first wins for localisation and GUI, combined for on_actions, appended for title and province history, duplicate characters in 1.19).
+- **Object patches.** Where the type is last-wins, the patch ships one definition in a file named to load after every other file in that folder (`zzzz_modscope_patch.txt`, or a `~` prefix when a mod already sorts later). Safe when the mods changed different fields of a common original (the game's definition, or a parent mod such as AGOT that every copy requires); Assisted when changes overlap and you pick the copy. Defines are patched one `NAMESPACE.KEY` at a time. Events carry their `namespace`, `@variables` travel with their definition, and events that use a file-local scripted trigger are left alone.
+- **Field-level merges.** Two mods that change different fields of the same definition (in the same file or in different files) now merge inside it, recursively, instead of becoming a pick-one choice. Event options match by `name`. Lists, `if`/`else` chains and repeated keys stay whole. Removed fields and effects that two mods both add to are kept but make the operation Assisted. Text is spliced verbatim and parsed back against the plan.
+- **Localisation a submod loses.** A submod or compatch that redefines its parent's key outside a `replace` folder loses (first wins). The patch can ship the submod's text in `localization/replace/<language>/` (Assisted).
+- **Stricter checks before a patch is offered:** UTF-8 with BOM on every file (title and province history without a BOM are now read as Windows-1252, as the game does), balanced braces, safe file names, localisation names and headers, `supported_version` matching the game, no references that the source files did not already have, the patch's object files loading last, and the rescan confirming the patch's copy wins each object.
+- **Optional ck3-tiger run.** Point ModScope at your own ck3-tiger executable and each build is validated in your playset's context; structural problems in the patch fail the build.
+- **Review:** each operation shows what each mod changed, what the patch keeps, why its tier, and a diff from what the game uses now.
+- The scan now also compares definitions in 17 more CK3 database folders (character interactions, casus belli, schemes, men-at-arms, governments, perks, opinion modifiers, important actions, council tasks, court positions, nicknames, holdings, factions, dynasty legacies, story cycles, vassal contracts, game rules), so their cross-file conflicts are reported and can be patched.
+- Fixes: sibling submods ("AGOT Submod A", "AGOT Submod B") no longer count as compatches for each other because they share their parent's name; `color = rgb { … }` values no longer stop a file from merging.
 
 Tick Lab (Crusader Kings III)
 

@@ -3,13 +3,21 @@
 // The patch must add no High or Critical finding and no new missing reference.
 const p = require("path");
 const { scan } = require("../scan");
+const { compareLoad } = require("./ck3rules");
 
 const sev = ["High", "Critical"];
-function keyOf(f, mods) {
+// A finding's identity. The patch's own index is left out: a definition the
+// patch copies verbatim repeats the references its source already had, which
+// is not a new problem.
+function keyOf(f, mods, skip = -1) {
+  // A missing reference is new only if its name is: which mod's copy holds
+  // it moves to the patch when the patch takes that file over.
+  if (f.category === "References") return f.category + " | " + f.title;
   return [
     f.category,
     f.title,
     f.ids
+      .filter((i) => i !== skip)
       .map((i) => mods[i]?.id)
       .sort()
       .join(","),
@@ -55,7 +63,7 @@ async function rescan(s, g, db, built, progress = () => {}) {
       },
     ];
   let old = new Set(a.findings.map((f) => keyOf(f, a.mods)));
-  let added = b.findings.filter((f) => !old.has(keyOf(f, b.mods)));
+  let added = b.findings.filter((f) => !old.has(keyOf(f, b.mods, pi)));
   let serious = added.filter(
     (f) =>
       sev.includes(f.severity) ||
@@ -75,7 +83,7 @@ async function rescan(s, g, db, built, progress = () => {}) {
           " new informational or low findings, none High, Critical or a new missing reference.",
     },
   ];
-  if (built.game === "ck3") {
+  if (built.game === "ck3" && built.targets?.length) {
     let paths = (built.targets || []).map((x) => x.toLowerCase());
     let lost = paths.filter((path) => {
       let f = b.findings.find((x) => x.category === "Files" && x.file === path);
@@ -91,6 +99,35 @@ async function rescan(s, g, db, built, progress = () => {}) {
         : "The patch is the last loose provider of all " +
           paths.length +
           " merged files.",
+    });
+  }
+  if (built.game === "ck3" && built.objects?.length) {
+    // The rescan sees the patch's copy of each object; it must load last.
+    let lost = [];
+    for (let o of built.objects) {
+      let key = o.type + "/" + o.name;
+      let rows = b.findings
+        .filter((f) => f.category === "Definitions")
+        .flatMap((f) => f.details || [])
+        .filter(
+          (d) => d.key === key && d.file && b.mods[d.i]?.enabled === true,
+        );
+      let mine = rows.find((d) => d.i === pi && d.file === o.out);
+      if (
+        !mine ||
+        rows.some((d) => d !== mine && compareLoad(d.file, mine.file) >= 0)
+      )
+        lost.push(o.type + " " + o.name);
+    }
+    checks.push({
+      name: "Patch wins its objects",
+      ok: !lost.length,
+      detail: lost.length
+        ? "Another definition loads after the patch's copy of: " +
+          lost.slice(0, 10).join(", ")
+        : "The patch's definition loads last for all " +
+          built.objects.length +
+          " objects.",
     });
   }
   return checks;
