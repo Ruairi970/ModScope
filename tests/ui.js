@@ -481,6 +481,7 @@ async function scan(a) {
       original,
       dialogPath,
     });
+    await storageChecks();
     assert.deepEqual(errors, []);
     console.log(
       "Desktop workflow passed including full process restart, cancellation and review invalidation",
@@ -495,3 +496,59 @@ async function scan(a) {
     if (app) await app.close();
   }
 })();
+// Storage is split per game (scan, history, cases, sessions, ui), and an old
+// single record is migrated once, with investigation copies slimmed and capped.
+async function storageChecks() {
+  const r = await w.evaluate(async () => {
+    const all = () =>
+      new Promise((res) => {
+        const tx = db.transaction("data"),
+          q = tx.objectStore("data").getAllKeys();
+        tx.oncomplete = () => res(q.result);
+      });
+    const live = await all(),
+      old = "/old-game",
+      row = { key: "k", id: "i", title: "t", severity: "Low", ids: [0] };
+    await storage(old, {
+      profiles: [],
+      ignored: ["a"],
+      history: [{ time: 1, mods: [] }],
+      sessions: [],
+      scan: { time: 5, findings: [] },
+      cases: [
+        {
+          id: "c",
+          closed: true,
+          scans: Array.from({ length: 8 }, (_, n) => ({
+            n,
+            findings: [{ ...row, details: [1], action: "x" }],
+          })),
+        },
+      ],
+    });
+    const rec = await record(old);
+    const [ui, scan, cases, gone] = await readKeys(
+      ["ui:", "scan:", "cases:", ""].map((p) => p + old),
+    );
+    return {
+      live: ["ui:", "scan:", "history:", ""].map((p) =>
+        live.includes(p + g.dir),
+      ),
+      ignored: ui.ignored,
+      scanTime: scan.time,
+      scans: cases[0].scans.map((x) => x.n),
+      row: cases[0].scans[0].findings[0],
+      memory: rec.ignored,
+      gone: gone === undefined,
+    };
+  });
+  assert.deepEqual(r, {
+    live: [true, true, true, false],
+    ignored: ["a"],
+    scanTime: 5,
+    scans: [0, 3, 4, 5, 6, 7],
+    row: { key: "k", id: "i", title: "t", severity: "Low", ids: [0] },
+    memory: ["a"],
+    gone: true,
+  });
+}

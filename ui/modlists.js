@@ -553,7 +553,7 @@ const ModLists = (() => {
       x[key] = (x[key] || []).filter((y) => y !== m.path);
       if (add) x[key].push(m.path);
     });
-    persist();
+    persistSoon();
   });
   return { view, act, write, can, banner, refresh };
 })();

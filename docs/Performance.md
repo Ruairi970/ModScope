@@ -7,12 +7,12 @@ larger. Real mod lists and disks differ, so treat these as relative figures.
 
 ## Scan time
 
-| Mod list | Files | Before | After (4 cores) | After (1 thread) |
-| --- | --- | --- | --- | --- |
-| 150 mods, first scan | 19,662 | 5.3 s | 2.5 s | 4.2 s |
-| 150 mods, repeat scan | 19,662 | 5.0 s | 2.4 s | 3.6 s |
-| 400 mods, first scan | 52,412 | 19.7 s | 7.5 s | 15.4 s |
-| 400 mods, repeat scan | 52,412 | 19.8 s | 7.4 s | 14.8 s |
+| Mod list              | Files  | Before | After (4 cores) | After (1 thread) |
+| --------------------- | ------ | ------ | --------------- | ---------------- |
+| 150 mods, first scan  | 19,662 | 5.3 s  | 2.5 s           | 4.2 s            |
+| 150 mods, repeat scan | 19,662 | 5.0 s  | 2.4 s           | 3.6 s            |
+| 400 mods, first scan  | 52,412 | 19.7 s | 7.5 s           | 15.4 s           |
+| 400 mods, repeat scan | 52,412 | 19.8 s | 7.4 s           | 14.8 s           |
 
 Binary-heavy lists with little script (`npm run performance`) are unchanged
 within run-to-run noise, because threads are only started when there is at
@@ -55,15 +55,56 @@ second.
 
 Accuracy on the 400-mod list, as estimated time left against actual time left:
 
-| Point in scan | First scan (no history) | Later scans |
-| --- | --- | --- |
-| 25% | 9.0 s vs 5.5 s | 7.0 s vs 5.7 s |
-| 50% | 3.9 s vs 3.7 s | 4.3 s vs 3.9 s |
-| 75% | 2.1 s vs 1.8 s | 1.9 s vs 1.8 s |
-| Mean error after the first 10% | 11% of scan time | 8–10% |
+| Point in scan                  | First scan (no history) | Later scans    |
+| ------------------------------ | ----------------------- | -------------- |
+| 25%                            | 9.0 s vs 5.5 s          | 7.0 s vs 5.7 s |
+| 50%                            | 3.9 s vs 3.7 s          | 4.3 s vs 3.9 s |
+| 75%                            | 2.1 s vs 1.8 s          | 1.9 s vs 1.8 s |
+| Mean error after the first 10% | 11% of scan time        | 8–10%          |
 
 The first scan on a PC starts high because code is still warming up; the app
 shows "estimating time left" until 10% is done or 2 s have passed. Times are
 rounded ("a few seconds left", "about 40 s left", "about 3 min left") so the
 figure does not flicker. Backups, recoveries and log reading show time left
 too, from bytes or files done so far.
+
+## Handing a scan to the window (December 2026)
+
+Measured with `npm run bench:ui` (`tests/bench-ui.js`): 128 CK3 mods with heavy
+overlap (18,048 files, 5,668 findings, a 69 MB scan result), the real `ui/` in
+headless Chromium with the desktop calls stubbed. Structured clone stands in for
+one IPC hop; the real Electron hops are slower, but scale the same way.
+
+| What                           | Before                 | After               |
+| ------------------------------ | ---------------------- | ------------------- |
+| Sent to the window             | 68.9 MB object         | 52.5 MB JSON string |
+| One IPC hop (structured clone) | 601 ms                 | 119 ms              |
+| Click to result on screen      | 1.45 s                 | 1.0 s               |
+| Saving one checkbox            | 446 ms                 | 2 ms                |
+| Startup: first draw            | after the whole record | 0.02 s              |
+| Startup: scan on screen        | 0.39 s                 | 0.23 s              |
+| Migrating an old record (once) | —                      | 0.5 s               |
+
+What changed:
+
+1. **Split storage.** Each game's IndexedDB record is stored as `scan:<dir>`,
+   `history:<dir>`, `cases:<dir>`, `sessions:<dir>` and a small `ui:<dir>`.
+   `persist(part, ...)` writes only what changed (by default `ui` and `cases`);
+   the scan is written once per scan. Checkbox and select handlers use the
+   debounced `persistSoon()`. The old single record is migrated on first load.
+2. **Lookups stay in index.db.** The scan's owner and index tables (14 MB here,
+   up to 18 MB) are kept in `index.db` (`core/store.js`). Log analysis and Tick
+   Lab read them there; they no longer travel to the window and back.
+3. **Strings over IPC.** The scan result crosses worker → main → window as one
+   JSON string, which Electron moves about twice as fast as the object graph.
+4. **Slim job payloads.** Log analysis sends only the References findings;
+   Patch Builder's plan and status send only Files and Definitions findings;
+   Backups & testing sends only the mod list.
+5. **Investigations** keep `{ key, id, title, severity, ids }` per finding per
+   scan (not whole findings), the first scan plus the last five, and the newest
+   20 closed cases. "Initial configuration and evidence" shows a summary with an
+   Export button instead of printing thousands of findings.
+6. **Startup** draws from the stored settings and the `ui:` record first, then
+   loads the scan, then looks for games in the background.
+
+The remaining size is mostly `details` rows on findings (Phase 6 of the review).

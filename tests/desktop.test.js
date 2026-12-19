@@ -120,7 +120,12 @@ test("A1: desktop passes the shell's Documents folder to the worker and ignores 
   let g = { ...f.g, docs: j(f.root, "attacker") };
   delete g.user;
   let app = await boot({ documents: docs, save: () => null, ask: 0 }),
-    s = await app.call("scan", { g });
+    r = await app.call("scan", { g });
+  // The result crosses IPC as one string; the owner/index lookups stay in index.db.
+  assert.equal(typeof r.__json, "string");
+  let s = JSON.parse(r.__json);
+  assert.equal(s.owners, undefined);
+  assert.equal(s.index, undefined);
   assert.equal(s.userDir.path, data);
   assert.match(s.userDir.source, /Windows Documents folder/);
   assert.ok(s.mods.some((m) => m.enabled === true));

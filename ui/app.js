@@ -1,6 +1,11 @@
 "use strict";
 const $ = (s) => document.querySelector(s),
-  call = api.call,
+  // Large results cross IPC as one JSON string ({ __json }), which Electron moves
+  // about twice as fast as the same object graph.
+  call = async (op, arg) => {
+    const r = await api.call(op, arg);
+    return r && typeof r.__json === "string" ? JSON.parse(r.__json) : r;
+  },
   pick = () => call("pick", true),
   file = () => call("pick", false);
 const pages = [
@@ -231,39 +236,137 @@ function storage(key, value) {
     tx.onabort = () => reject(tx.error);
   });
 }
-async function persist() {
-  // Store checklist and analysis together. Interrupted writes roll back both.
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction("data", "readwrite");
-    const data = tx.objectStore("data");
+// Each game's record is stored in parts, so a small change never rewrites the scan:
+//   scan:<dir>      the last scan, written once per scan
+//   history:<dir>   scan snapshots
+//   cases:<dir>     investigations
+//   sessions:<dir>  log analyses
+//   ui:<dir>        everything else: reviews, ignored, profiles, tab state
+// `d` stays one object in memory. The old single record under <dir> is migrated once.
+const PARTS = ["scan", "history", "cases", "sessions"];
+function uiPart(x) {
+  const out = { ...x };
+  for (const k of PARTS) delete out[k];
+  return out;
+}
+function readKeys(keys, count = false) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("data", "readonly"),
+      o = tx.objectStore("data"),
+      r = keys.map((k) => (count ? o.count(k) : o.get(k)));
+    tx.oncomplete = () => resolve(r.map((x) => x.result));
+    tx.onabort = () => reject(tx.error);
+  });
+}
+function writeParts(dir, rec, parts, drop = []) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("data", "readwrite"),
+      o = tx.objectStore("data");
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error || Error("State write interrupted"));
     try {
-      data.put(state, "settings");
-      if (g) data.put(d, g.dir);
+      o.put(state, "settings");
+      if (dir && rec)
+        for (const p of parts) {
+          const v = p === "ui" ? uiPart(rec) : rec[p];
+          if (v === undefined) o.delete(p + ":" + dir);
+          else o.put(v, p + ":" + dir);
+        }
+      for (const k of drop) o.delete(k);
     } catch (error) {
       tx.abort();
       reject(error);
     }
   });
 }
-async function choose(i) {
+let pending = new Set(),
+  saveTimer = null;
+// Save the settings and the named parts of this game's record ("ui" and "cases"
+// when none are named). Interrupted writes roll back together.
+async function persist(...parts) {
+  if (!parts.length) parts = ["ui", "cases"];
+  parts = [...new Set([...parts, ...pending])];
+  pending.clear();
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  await writeParts(g?.dir, d, parts);
+}
+// For change handlers (checkboxes, selects): one save about 300 ms after the
+// last change, instead of one per click.
+function persistSoon(...parts) {
+  for (const p of parts.length ? parts : ["ui", "cases"]) pending.add(p);
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => persist().catch(error), 300);
+}
+addEventListener("pagehide", () => pending.size && persist().catch(() => {}));
+// Investigations keep these few fields of each finding per scan, not whole findings.
+const slimFindings = (list) =>
+  (list || []).map(({ key, id, title, severity, ids }) => ({
+    key,
+    id,
+    title,
+    severity,
+    ids,
+  }));
+function slimCase(c) {
+  for (const x of c.scans || [])
+    if (x.findings?.some((f) => f.details || f.action))
+      x.findings = slimFindings(x.findings);
+  // The first scan and the last five.
+  if (c.scans?.length > 6) c.scans.splice(1, c.scans.length - 6);
+  return c;
+}
+// Closed investigations beyond the newest 20 are dropped.
+function pruneCases(list) {
+  let closed = 0;
+  return (list || []).filter((c) => !c.closed || ++closed <= 20);
+}
+// This game's record without its scan, migrating the old single record.
+async function record(dir) {
+  const [ui, history, cases, sessions] = await readKeys(
+    ["ui", "history", "cases", "sessions"].map((p) => p + ":" + dir),
+  );
+  if (ui)
+    return { ...ui, history: history || [], cases, sessions: sessions || [] };
+  const [old] = await readKeys([dir]);
+  if (!old) return null;
+  if (old.cases) old.cases = pruneCases(old.cases.map(slimCase));
+  await writeParts(dir, old, ["ui", ...PARTS], [dir]);
+  return old;
+}
+let loadingScan = false,
+  starting = null;
+// Load the stored scan of the chosen game into `d.scan` / `s`.
+async function loadScan() {
+  if (!g || !d || d.scan) return;
+  const dir = g.dir;
+  loadingScan = true;
+  try {
+    const [x] = await readKeys(["scan:" + dir]);
+    if (g?.dir === dir && !d.scan && x) s = d.scan = x;
+  } finally {
+    loadingScan = false;
+  }
+}
+async function choose(i, lazy = false) {
   clearInterval(watcher);
   watcher = null;
   session = 0;
   selected.clear();
+  if (pending.size) await persist();
   state.selected = i;
   g = state.games[i];
-  d = (g && (await storage(g.dir))) || {
+  d = (g && (await record(g.dir))) || {
     profiles: [],
     history: [],
     ignored: [],
     sessions: [],
   };
   s = d.scan;
-  Guide.reopen();
   detected = [];
   await storage("settings", state);
+  if (!lazy) await loadScan();
+  Guide.reopen();
 }
 async function job(op, arg = {}) {
   busy = true;
@@ -301,16 +404,21 @@ async function discover() {
     );
     if (only.length === 1) state.selected = setupPick = only[0];
   }
-  await choose(state.selected);
+  // The same game keeps its loaded record; reloading it would drop unsaved changes.
+  if (!g || !d || state.games[state.selected] !== g)
+    await choose(state.selected);
+  else await storage("settings", state);
 }
 async function scan(deep = false) {
-  let result;
+  let result,
+    clicked = Date.now();
   try {
     result = await job("scan", { deep });
   } catch (e) {
     state = (await storage("settings")) || state;
     g = state.games[state.selected];
-    d = (await storage(g.dir)) || d;
+    d = (await record(g.dir)) || d;
+    await loadScan();
     s = d.scan;
     throw e;
   }
@@ -326,7 +434,8 @@ async function scan(deep = false) {
   selected.clear();
   controls = {};
   offset = 0;
-  await persist();
+  main.scrollTop = 0;
+  await persist("scan", "history", "ui", "cases");
   render();
   if (scanEnd && s.count)
     localStorage.setItem(
@@ -334,8 +443,9 @@ async function scan(deep = false) {
       String(Math.max(0, Date.now() - scanEnd) / s.count),
     );
   scanEnd = null;
+  // Time from the click to the result on screen, not only the worker's time.
   toast(
-    `${s.count} files · ${s.cached} hashes reused · ${(s.elapsed / 1000).toFixed(2)} s`,
+    `${s.count.toLocaleString()} ${s.count === 1 ? "file" : "files"} · ${s.cached.toLocaleString()} hashes reused · ${((Date.now() - clicked) / 1000).toFixed(1)} s`,
   );
 }
 function go(i) {
@@ -472,6 +582,10 @@ function render() {
           ),
         )
         .join("");
+    return;
+  }
+  if (page !== 11 && !s && loadingScan) {
+    main.innerHTML = tabs() + panel(g.name, "<p>Loading saved results…</p>");
     return;
   }
   if (page !== 11 && !s) {
@@ -1606,13 +1720,14 @@ function settings() {
   );
 }
 async function diagnose(path) {
+  // Owner and index lookups are read from index.db in the worker. Log analysis
+  // reads only the References findings.
   let a = await job("diagnose", {
     path,
     s: {
+      time: s.time,
       mods: s.mods,
-      index: s.index,
-      owners: s.owners,
-      findings: s.findings,
+      findings: s.findings.filter((f) => f.category === "References"),
       gameId: s.gameId || g.id,
       game: g.name,
       version: s.version,
@@ -1625,7 +1740,7 @@ async function diagnose(path) {
   d.sessions.length = Math.min(10, d.sessions.length);
   session = offset = 0;
   q = "";
-  await persist();
+  await persist("sessions", "ui", "cases");
   render();
 }
 async function output(text, ext = "json") {
@@ -1843,6 +1958,7 @@ async function action(a, i) {
   if (a === "dismiss") return (foot.hidden = true);
   if (a === "copy") return copyDetails();
   if (a === "reveal") return call("reveal");
+  if (starting) await starting;
   if (busy) return;
   if (a.startsWith("guide-")) return Guide.act(a.slice(6), i);
   if (a.startsWith("optimise-")) return Optimise.act(a.slice(9), i);
@@ -2433,7 +2549,7 @@ document.onchange = (e) => {
     return;
   }
   if (t.id === "game") {
-    if (busy) return render();
+    if (busy || starting) return render();
     return choose(v)
       .then(() => go(0))
       .catch(error);
@@ -2478,9 +2594,23 @@ async function init() {
     // Upgrades from 0.3: anyone who has already scanned a game skips first-run setup.
     state.setup = false;
     for (let x of state.games)
-      if ((await storage(x.dir))?.scan) state.setup = true;
+      if ((await readKeys(["scan:" + x.dir, x.dir], true)).some(Boolean))
+        state.setup = true;
   }
-  await discover();
-  go(g ? 0 : 1);
+  if (state.setup && state.games[state.selected]) {
+    // Draw from what is stored, then load the scan, then look for games in the
+    // background. Clicks made meanwhile wait for that to finish.
+    await choose(state.selected, true);
+    go(0);
+    await loadScan();
+    render();
+    starting = discover()
+      .then(render, error)
+      .finally(() => (starting = null));
+  } else {
+    // First-run setup needs to know which games are installed.
+    await discover();
+    go(g ? 0 : 1);
+  }
 }
 init().catch(error);

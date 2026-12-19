@@ -4,6 +4,10 @@ const { parentPort, workerData } = require("worker_threads"),
   { discover } = require("./core/discovery");
 async function run({ op, g, path, db, s, deep, ironyPath }) {
   let progress = (x) => parentPort.postMessage({ progress: x });
+  // Log analysis and Tick Lab read the scan's owner/index lookups, which stay in
+  // index.db (core/store.js).
+  if (["diagnose", "ticklab"].includes(op))
+    require("./core/store").attach(s, db, g?.dir);
   switch (op) {
     case "backup":
       return require("./core/backup").backup(s.mods, path, progress);
@@ -16,7 +20,13 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
       return r;
     }
     case "scan":
-      return scan(g, db, deep, progress);
+      return {
+        __json: require("./core/store").ship(
+          await scan(g, db, deep, progress),
+          db,
+          g.dir,
+        ),
+      };
     case "logs":
       return d.logs(path);
     case "diagnose":

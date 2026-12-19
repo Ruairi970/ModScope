@@ -267,6 +267,14 @@ const Patch = (() => {
       : "";
     return head + resultView() + statusView() + stale + ops + load + report;
   }
+  // The plan and status read the mod list and the Files and Definitions findings,
+  // not the whole scan. A build keeps the whole scan: its check compares findings.
+  const lite = (findings = true) => ({
+    ...s,
+    findings: findings
+      ? s.findings.filter((f) => ["Files", "Definitions"].includes(f.category))
+      : [],
+  });
   async function act(a, i) {
     const x = st();
     if (a === "enable") {
@@ -275,7 +283,7 @@ const Patch = (() => {
       return render();
     }
     if (a === "plan") {
-      x.plan = await job("patch-plan", { s });
+      x.plan = await job("patch-plan", { s: lite() });
       x.selected = x.plan.ops.filter((o) => o.tier === "Safe").map((o) => o.id);
       x.choices = {};
       x.result = null;
@@ -325,7 +333,7 @@ const Patch = (() => {
       );
     }
     if (a === "status") {
-      x.status = await job("patch-status", { s, path: x.built });
+      x.status = await job("patch-status", { s: lite(false), path: x.built });
       await persist();
       return render();
     }
@@ -359,7 +367,7 @@ const Patch = (() => {
     const c = (st().choices[t.dataset.patchChoice] ??= {});
     if (t.value) c[t.dataset.key] = t.value;
     else delete c[t.dataset.key];
-    persist();
+    persistSoon();
   });
   return { view, act };
 })();
