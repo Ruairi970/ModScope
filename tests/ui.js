@@ -394,6 +394,7 @@ async function scan(a) {
     assert.equal(exported.mods.filter((m) => m.enabled).length, 150);
     assert.equal(exported.evidence[0][1], 2);
     assert.ok(!JSON.stringify(exported).includes(f.root), "Leaked local path");
+    await uiChecks();
     await visit(5);
     await click("start");
     await w.locator("#manualCheck").check();
@@ -559,4 +560,73 @@ async function patchChecks() {
   const use = labels.filter((x) => /^Use • /.test(x));
   assert.ok(use.length, labels.join(" | "));
   for (const x of use) assert.doesNotMatch(x, /• \d+(, \d+)*( \(|$)/, x);
+}
+// Readable output instead of raw JSON, labels and accessibility (review Phase 7).
+async function uiChecks() {
+  // Reports: the HTML report reads as HTML; the forum summary has no ids or rule keys.
+  await visit(10);
+  await w.locator("#format").selectOption("3");
+  await w.locator(".report-html h2").first().waitFor();
+  assert.doesNotMatch(
+    await w.locator(".report-html").innerHTML(),
+    /&amp;quot;/,
+  );
+  await w.locator("#format").selectOption("4");
+  const forum = await w.locator("main pre").innerText();
+  assert.doesNotMatch(forum, /\b[0-9a-f]{24}\b/);
+  assert.doesNotMatch(forum, /dependency\.missing|version\.declared/);
+  assert.equal(
+    await w.locator("main pre").getAttribute("tabindex"),
+    "0",
+    "the preview scrolls from the keyboard",
+  );
+  // Findings: Conflict pairs is a table; Evidence fills its JSON only when opened.
+  await visit(3);
+  await click("pairs");
+  await w.locator("dialog th", { hasText: "Shared findings" }).waitFor();
+  await click("close");
+  await w.locator('[data-a="finding"]').first().click();
+  const lazy = w.locator('dialog details[data-lazy="finding"]');
+  assert.equal(await lazy.locator("pre").count(), 0);
+  await lazy.locator("summary").click();
+  await lazy.locator("pre").waitFor();
+  await click("close");
+  // Mods: the sorted column says so; the checkbox column has a name.
+  await visit(2);
+  assert.equal(await w.locator("main th[aria-sort]").count(), 1);
+  await w.locator("main th .sr-only", { hasText: "Select" }).waitFor({
+    state: "attached",
+  });
+  // Settings: the rules box is labelled; the version shows what was detected.
+  await visit(11);
+  assert.equal(
+    await w.locator("#rules").getAttribute("aria-label"),
+    "Local rules (JSON)",
+  );
+  assert.equal(await w.locator("#limit").getAttribute("type"), "number");
+  // With no game, the sidebar says to add one instead of doing nothing.
+  const dead = await w.evaluate(() => {
+    const keep = g;
+    g = undefined;
+    render();
+    const n = [...document.querySelectorAll("nav button[disabled]")].map(
+      (b) => b.title,
+    );
+    g = keep;
+    render();
+    return n;
+  });
+  assert.ok(dead.length >= 5 && dead.every((x) => x === "Add a game first"));
+  // Monitoring logs never hides an error that is still on screen.
+  await visit(6);
+  await w.evaluate((dir) => {
+    s.logs = s.logs?.length ? s.logs : [dir];
+    error(new Error("Sticky check"));
+  }, f.root);
+  await click("watch");
+  await w.waitForTimeout(5600);
+  assert.match(await w.locator("footer").innerText(), /Sticky check/);
+  assert.equal(await w.locator("footer").isVisible(), true);
+  await click("watch");
+  await click("dismiss");
 }

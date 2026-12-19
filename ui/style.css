@@ -561,3 +561,22 @@ ul.checks {
 label.check {
   margin: 3px 0;
 }
+.report-html {
+  overflow: auto;
+  max-height: 48vh;
+  background: #10161c;
+  padding: 4px 16px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+/* The Mods table pages 80 rows; the page scrolls, not a box inside it. */
+main > .scroll {
+  max-height: none;
+  overflow-y: visible;
+}

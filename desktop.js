@@ -112,6 +112,12 @@ else
               ) || "Diff time limit",
           };
         }
+        case "logs-list":
+          // Read-only listing of log folders for Find recent and Monitor. Runs
+          // here, outside the job queue, so a poll never collides with a job.
+          return require("./core/diagnostics").logs(
+            (Array.isArray(arg?.path) ? arg.path : []).map(String),
+          );
         case "modlist":
           // Read-only and quick: runs here so it never blocks a worker job.
           return require("./core/modlist").list(
