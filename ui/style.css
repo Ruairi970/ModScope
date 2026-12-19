@@ -558,3 +558,6 @@ ul.checks {
   padding: 10px 12px 10px 30px;
   margin: 0 0 14px;
 }
+label.check {
+  margin: 3px 0;
+}

@@ -43,6 +43,9 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
       return require("./core/patch").status(s, path);
     case "patch-remove":
       return require("./core/patch").remove(path);
+    // Lean textures (core/textures). `path` carries the request object.
+    case "textures-plan":
+      return require("./core/textures").plan(s, progress);
     // Mod list backups and quick test switching (core/modlist). `path` carries the request.
     // Listing runs in desktop.js so it never blocks a job.
     case "modlist-backup":
