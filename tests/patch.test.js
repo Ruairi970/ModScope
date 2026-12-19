@@ -561,3 +561,51 @@ test("the destination guard allows the folder beside a ModScope-built mod", () =
   assert.throws(() => guard(lib, s, {}), /outside your mods/);
   fs.rmSync(root, { recursive: true });
 });
+
+test("a cancelled patch build is cleaned up by the next one; failed removal is reported", () => {
+  const build = require("../core/patch/build");
+  let root = fs.mkdtempSync(j(os.tmpdir(), "ms-pcancel-")),
+    cancelled = j(root, "ModScope-Patch-abc"),
+    done = j(root, "ModScope-Patch-def");
+  put(j(cancelled, build.MARK), "x");
+  put(j(cancelled, "ModScope-Compatibility-Patch/common/a.txt"), "half");
+  put(j(done, "ModScope-Compatibility-Patch/README.txt"), "kept");
+  assert.deepEqual(build.cleanup(root), [cancelled]);
+  assert.ok(fs.existsSync(j(done, "ModScope-Compatibility-Patch/README.txt")));
+  // A failed patch that cannot be removed keeps its failed checks in the report.
+  let dir = j(done, "ModScope-Compatibility-Patch");
+  put(
+    j(dir, "modscope-patch.json"),
+    JSON.stringify({
+      tool: "ModScope",
+      kind: "compatibility-patch",
+      files: [{ path: "README.txt", h: "0".repeat(64) }],
+    }),
+  );
+  let checks = job.discard({
+    dir,
+    stage: done,
+    checks: [{ name: "Patch wins its files", ok: false, detail: "x" }],
+  });
+  assert.deepEqual(
+    checks.map((c) => c.name),
+    ["Patch wins its files", "Remove failed patch"],
+  );
+  // A patch inside a Steam library is never removed.
+  let shared = j(root, "steamapps/workshop/content/1158310/9/P");
+  fs.cpSync(dir, shared, { recursive: true });
+  assert.throws(() => patch.remove(shared), /inside a Steam library/);
+  fs.rmSync(root, { recursive: true });
+});
+
+test("a skipped rescan is not reported as a pass", async () => {
+  const { rescan } = require("../core/patch/verify");
+  let [c] = await rescan(
+    { mods: [{ enabled: true, path: "/x" }] },
+    {},
+    null,
+    {},
+  );
+  assert.equal(c.ok, false);
+  assert.equal(c.skipped, true);
+});

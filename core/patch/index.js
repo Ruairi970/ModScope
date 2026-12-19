@@ -37,7 +37,7 @@ module.exports = {
   plan,
   build,
   status,
-  remove: manifest.remove,
+  remove: (dir, g) => manifest.remove(dir, g),
   rescan,
   supported,
 };

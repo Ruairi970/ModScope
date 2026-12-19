@@ -46,7 +46,8 @@ function differences(dir, m, { full = false } = {}) {
     out = [];
   for (let [f, st] of walk(dir)) {
     let r = rel(dir, f);
-    if (r === NAME) continue;
+    // The build's own staging mark is not part of the mod (core/textures/build.js).
+    if (r === NAME || r === "modscope-lean-staging.txt") continue;
     let e = want.get(r);
     if (!e) out.push({ path: r, problem: "Added after the build" });
     else if (
@@ -63,7 +64,8 @@ function differences(dir, m, { full = false } = {}) {
 }
 // Delete only files listed in the manifest whose hash still matches. Anything
 // else is reported and left in place, and so is the manifest that describes it.
-function remove(dir, { launcher = true } = {}) {
+function remove(dir, { launcher = true, g } = {}) {
+  require("../patch/util").removable(dir, g);
   dir = fs.realpathSync(dir);
   let m = read(dir),
     removed = [],
@@ -93,10 +95,17 @@ function remove(dir, { launcher = true } = {}) {
   let listed = new Set(m.files.map((f) => f.path));
   for (let [f] of walk(dir)) {
     let r = rel(dir, f);
-    if (r !== NAME && !listed.has(r))
+    if (r !== NAME && r !== "modscope-lean-staging.txt" && !listed.has(r))
       kept.push(r + " (not written by ModScope)");
   }
-  if (launcher && m.launcher) {
+  // Only the launcher file ModScope registers: <user>/mod/ModScope-Lean-Textures.mod.
+  let ours =
+    m.launcher &&
+    p.basename(m.launcher.file) === "ModScope-Lean-Textures.mod" &&
+    p.basename(p.dirname(m.launcher.file)) === "mod";
+  if (launcher && m.launcher && !ours)
+    kept.push(m.launcher.file + " (not the launcher file ModScope writes)");
+  if (launcher && ours) {
     let h = null;
     try {
       h = hashFile(m.launcher.file);

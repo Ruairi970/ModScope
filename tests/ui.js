@@ -264,6 +264,7 @@ async function scan(a) {
     await click("patch-enable");
     await click("patch-plan");
     await w.getByText(/operations planned/).waitFor();
+    await patchChecks();
     await w.locator("[data-patch-choice]").first().selectOption({ index: 1 });
     await click("patch-toggle", 0);
     const patchOut = p.join(f.root, "patch-out");
@@ -551,4 +552,11 @@ async function storageChecks() {
     memory: ["a"],
     gone: true,
   });
+}
+// Patch Builder choices name their mods, not their Workshop IDs.
+async function patchChecks() {
+  const labels = await w.locator("[data-patch-choice] option").allInnerTexts();
+  const use = labels.filter((x) => /^Use • /.test(x));
+  assert.ok(use.length, labels.join(" | "));
+  for (const x of use) assert.doesNotMatch(x, /• \d+(, \d+)*( \(|$)/, x);
 }

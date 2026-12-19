@@ -60,7 +60,7 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
     case "patch-status":
       return require("./core/patch").status(s, path);
     case "patch-remove":
-      return require("./core/patch").remove(path);
+      return require("./core/patch").remove(path, g);
     // Lean textures (core/textures). `path` carries the request object.
     case "textures-plan":
       return require("./core/textures").plan(s, progress);
@@ -76,7 +76,7 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
     case "textures-status":
       return require("./core/textures").status(s, path, progress);
     case "textures-remove":
-      return require("./core/textures").remove(path);
+      return require("./core/textures").remove(path, g);
     case "textures-register":
       return require("./core/textures").register(path, s);
     case "textures-cleanup":

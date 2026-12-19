@@ -288,9 +288,36 @@ function check(game, chosen, dir, s) {
   }
   return checks;
 }
+// Marks a ModScope-Patch-* staging folder whose build has not finished.
+const MARK = "modscope-patch-building.txt";
+// Staging folders of builds that were cancelled or interrupted in `parent`. Only
+// folders that carry the mark are removed.
+function cleanup(parent) {
+  let removed = [];
+  let names;
+  try {
+    names = fs.readdirSync(parent);
+  } catch {
+    return removed;
+  }
+  for (let name of names) {
+    let dir = p.join(parent, name);
+    if (/^ModScope-Patch-/.test(name) && fs.existsSync(p.join(dir, MARK))) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      removed.push(dir);
+    }
+  }
+  return removed;
+}
+// The build passed every check: clear its mark.
+function finish(r) {
+  if (r.stage) fs.rmSync(p.join(r.stage, MARK), { force: true });
+  return r;
+}
 function build(s, g, review, opts = {}) {
   let progress = opts.progress || (() => {});
   let parent = guard(review.parent, s, g);
+  cleanup(parent);
   let full = planFull(s, g);
   if (!full.supported) throw Error("Patch Builder does not support this game.");
   let chosen = select(full, review);
@@ -309,6 +336,10 @@ function build(s, g, review, opts = {}) {
   let out = emit(full.game, chosen, s, g);
   let stage = fs.mkdtempSync(p.join(parent, "ModScope-Patch-")),
     dir = p.join(stage, FOLDER[full.game]);
+  fs.writeFileSync(
+    p.join(stage, MARK),
+    "ModScope patch build in progress. Safe to delete.\n",
+  );
   fs.mkdirSync(dir);
   let written = [];
   try {
@@ -415,10 +446,8 @@ function build(s, g, review, opts = {}) {
         : "The manifest lists every file with its SHA-256.",
     });
     let ok = checks.every((c) => c.ok);
-    if (!ok) {
-      manifest.remove(dir);
-      return { ok, checks };
-    }
+    if (!ok)
+      return { ok, checks: require("./job").discard({ dir, stage, checks }) };
     return {
       ok,
       checks,
@@ -436,4 +465,4 @@ function build(s, g, review, opts = {}) {
     throw e;
   }
 }
-module.exports = { build, check, FOLDER, TITLE };
+module.exports = { build, check, cleanup, finish, MARK, FOLDER, TITLE };

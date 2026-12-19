@@ -95,7 +95,7 @@ The patch folder holds `modscope-patch.json`, with the SHA-256 of every input fi
 - **Stale**: an input mod was updated, removed or disabled, or the game's own file changed. Rebuild before playing.
 - **Edited**: a patch file was changed by hand.
 
-**Remove patch** deletes only the files listed in the manifest, and refuses if any was changed or added. Disable the patch in your launcher first.
+**Remove patch** deletes only the files listed in the manifest, and refuses if any was changed or added. Disable the patch in your launcher first. It never deletes a copy inside a Steam library. A build that is cancelled or stopped leaves its `ModScope-Patch-*` folder marked, and the next build in that destination removes it. If the rescan is skipped (some enabled mods have no known position), the patch is kept and shown as "Not checked", not as passed.
 
 ## Installing
 

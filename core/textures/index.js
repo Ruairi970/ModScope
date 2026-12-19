@@ -37,7 +37,7 @@ module.exports = {
   plan,
   build,
   status,
-  remove: (dir) => manifest.remove(dir),
+  remove: (dir, g) => manifest.remove(dir, { g }),
   register: (dir, s) => builder.register(dir, s),
   cleanup: (parent) => builder.cleanup(parent),
   texconv: {

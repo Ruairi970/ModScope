@@ -99,7 +99,35 @@ function guard(parent, s, g) {
       );
   return real(parent);
 }
-module.exports = { sha, hashFile, walk, rel, snapshot, safeRel, within, guard };
+// Refuse to delete a built folder that sits inside a Steam library (Workshop or
+// game folders) or the game's own folder: a copy there is not ModScope's to remove.
+function removable(dir, g = {}) {
+  let at = key(real(dir));
+  let parts = at.split(/[\\/]+/).map((x) => x.toLowerCase());
+  if (parts.includes("steamapps"))
+    throw Error(
+      "This folder is inside a Steam library, so ModScope will not delete it: " +
+        dir,
+    );
+  for (let b of [g.dir, g.lib].filter(Boolean))
+    if (within(key(real(b)), at))
+      throw Error(
+        "This folder is inside the game's folders, so ModScope will not delete it: " +
+          dir,
+      );
+  return dir;
+}
+module.exports = {
+  sha,
+  hashFile,
+  walk,
+  rel,
+  snapshot,
+  safeRel,
+  within,
+  guard,
+  removable,
+};
 // Scan paths are lowercased. Find the real file on case-sensitive systems
 // without ever leaving the mod folder.
 function resolveCase(root, relPath) {

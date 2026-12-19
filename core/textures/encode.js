@@ -131,9 +131,17 @@ function texconvFormat(name) {
   if (!m) throw Error("texconv format unknown for " + name);
   return m[1] + "_" + (m[2] || "UNORM");
 }
+// Each running texconv is reported up to desktop.js, which kills it if the job is
+// cancelled or the app quits: ending a worker thread does not end its children.
+function report(pid, live) {
+  try {
+    require("worker_threads").parentPort?.postMessage({ child: pid, live });
+  } catch {}
+}
 function run(exe, args, timeout = 180000) {
-  return new Promise((resolve, reject) =>
-    execFile(
+  let child;
+  return new Promise((resolve, reject) => {
+    child = execFile(
       exe,
       args,
       { timeout, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
@@ -149,8 +157,9 @@ function run(exe, args, timeout = 180000) {
               ),
             )
           : resolve(out),
-    ),
-  );
+    );
+    if (child?.pid) report(child.pid, true);
+  }).finally(() => child?.pid && report(child.pid, false));
 }
 // Returns an encode(task, srcBuffer, parsedHeader) for ops.run.
 function encoder({ path: exe }) {
