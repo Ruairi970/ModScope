@@ -573,4 +573,4 @@ function analyze({
     );
   }
 }
-module.exports = { definitions, analyze, rules };
+module.exports = { definitions, analyze, rules, folders, syntax };
