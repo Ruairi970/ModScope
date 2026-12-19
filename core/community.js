@@ -314,6 +314,13 @@ function load(dir, game) {
 }
 // Suggested sources shown in Settings. The user chooses to download them.
 const SUGGESTED = {
+  1158310: [
+    {
+      name: "ModScope rules (latest)",
+      url: "https://raw.githubusercontent.com/Ruairi970/ModScope/main/core/rules/1158310.json",
+      note: "ModScope's own sourced CK3 rules as they are now in the repository, so new rules arrive before the next release.",
+    },
+  ],
   294100: [
     {
       name: "RimSort community rules",
