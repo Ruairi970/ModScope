@@ -11,6 +11,7 @@ function xml(t) {
     processEntities: false,
   }).parse(t);
 }
+const TAGGED = /^(?:rgb|hsv|hsv360|hsv360d|hex|list)$/i;
 const OPS = new Set(["=", "!=", "?=", "<=", ">=", "<", ">"]);
 // Strip one leading and one trailing quote, as /^"|"$/g did.
 const unquote = (x) => {
@@ -54,9 +55,17 @@ function script(t, limit = 200000) {
         v = tokens[i++];
         if (!v || v === "}") throw Error("Missing script value at " + l);
       } else k = "";
+      // A tagged block (color = hsv { 0.1 0.2 0.3 }) is one value, as the
+      // game, ck3-tiger and jomini read it. The tag is kept on the statement.
+      let tag = "";
+      if (op && v !== "{" && tokens[i] === "{" && TAGGED.test(v)) {
+        tag = v;
+        v = tokens[i++];
+      }
       out.push({
         k: unquote(k),
         op,
+        ...(tag && { tag }),
         v: v === "{" ? parse(d + 1) : unquote(v),
         line: l,
       });
