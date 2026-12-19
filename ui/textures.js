@@ -70,9 +70,12 @@ const Lean = (() => {
         )
         .join("") +
       "</select></label>";
+    let headline = t.all
+      ? `<p class="big">Lean textures could cut about <b>${esc(size(t.all))}</b> of texture memory at a ${x.cap} cap.</p>`
+      : `<p class="big empty-lean">Nothing to shrink at ${x.cap} px. Try a smaller cap${Object.keys(p.categories || {}).length ? " or turn on an assisted group" : ""}.</p>`;
     return panel(
       "Summary",
-      `<p class="big">Lean textures could cut about <b>${esc(size(t.all))}</b> of texture memory at a ${x.cap} cap.</p>` +
+      headline +
         `<p>${esc(count(p.total.n, "texture"))} ${p.total.n === 1 ? "wins" : "win"} the load order, using about ${esc(size(p.total.gpu))} of texture memory (${esc(size(p.total.files))} on disk). Safe changes: ${esc(size(t.safe))}. Assisted changes you turned on: ${esc(size(t.assisted))}.</p>` +
         '<p class="note">These are estimates of texture memory (what Direct3D allocates for each texture), not of the game\'s total memory. Only a measured launch shows the real change.</p>' +
         stale +
@@ -479,7 +482,11 @@ const Lean = (() => {
             "",
             "primary",
           ),
-          p ? btn("Build lean mod", "lean-build") : "",
+          p
+            ? totals(x).all
+              ? btn("Build lean mod", "lean-build")
+              : '<button data-a="lean-build" disabled title="Nothing to shrink at this cap">Build lean mod</button>'
+            : "",
           btn("Check lean mods", "lean-status"),
           p ? btn("Export Markdown", "lean-export", 0) : "",
           p ? btn("Export JSON", "lean-export", 1) : "",
@@ -494,6 +501,8 @@ const Lean = (() => {
       resultView() +
       statusView() +
       summaryView() +
+      measureView() +
+      settingsView() +
       modsView() +
       topView() +
       detailsView()
@@ -547,7 +556,10 @@ const Lean = (() => {
     }
     if (a === "build") {
       let t = totals();
-      if (!t.all) throw Error("Nothing is selected at this cap.");
+      if (!t.all)
+        return toast(
+          "Nothing to shrink at this cap. Try a smaller cap or turn on an assisted group.",
+        );
       return modal(
         "Build lean mod",
         `<p>ModScope writes a new folder named ModScope-Lean-Textures, with about ${esc(size(t.all))} less texture memory, into a folder you choose next. Pick a fast local drive (an NVMe drive if you have one), outside your mods, game and launcher folders. Your mods are only read.</p>` +

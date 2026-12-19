@@ -42,6 +42,37 @@ async function visit(i) {
   await click("nav", first);
   if (first !== i) await click("nav", i);
 }
+// Lean textures: the Measure and Settings trial panels stay once a plan exists,
+// and the tab is hidden for games other than Crusader Kings III.
+async function leanChecks() {
+  await w.getByRole("heading", { name: "Measure a launch" }).waitFor();
+  await w.getByRole("heading", { name: "Texture settings trial" }).waitFor();
+  const shown = await w.evaluate(() => {
+    let was = [page, s.gameId, g.id],
+      out = {};
+    page = 3;
+    out.ck3 = tabs().includes("Lean textures");
+    s.gameId = g.id = "294100";
+    out.other = tabs().includes("Lean textures");
+    [page, s.gameId, g.id] = was;
+    return out;
+  });
+  assert.deepEqual(shown, { ck3: true, other: false });
+  // A plan that saves nothing shows an empty state and disables Build.
+  await w.evaluate(() => {
+    d.lean.real = d.lean.plan;
+    d.lean.plan = { ...d.lean.plan, mods: [] };
+    render();
+  });
+  await w.getByText(/Nothing to shrink at 2048 px/).waitFor();
+  assert.ok(await w.locator('[data-a="lean-build"]').isDisabled());
+  await w.evaluate(() => {
+    d.lean.plan = d.lean.real;
+    delete d.lean.real;
+    render();
+  });
+  assert.ok(!(await w.locator('[data-a="lean-build"]').isDisabled()));
+}
 async function dialogPath(path) {
   await app.evaluate(({ dialog }, file) => {
     dialog.showOpenDialog = async () => ({ filePaths: [file] });
@@ -220,6 +251,7 @@ async function scan(a) {
     await w.getByText(/could cut about/).waitFor();
     assert.match(await w.locator(".big").innerText(), /16\.0 MB/);
     await snap("lean-textures");
+    await leanChecks();
     assert.deepEqual(fs.readFileSync(config), original);
     const leanOut = p.join(f.root, "lean-out");
     fs.mkdirSync(leanOut);

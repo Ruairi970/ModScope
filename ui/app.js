@@ -57,7 +57,13 @@ const groups = [
 ];
 const groupOf = (i) => groups.find((x) => x.slice(2).some((v) => v[0] === i));
 function tabs() {
-  const views = groupOf(page).slice(2);
+  // Lean textures (16) is for Crusader Kings III only.
+  const views = groupOf(page)
+    .slice(2)
+    .filter(
+      ([i]) =>
+        i !== 16 || String(s?.gameId || g?.id) === "1158310" || page === 16,
+    );
   return views.length > 1
     ? '<div class="tabs" role="tablist">' +
         views
