@@ -2,6 +2,8 @@
 
 Compatibility → **Optimise** finds what slows a mod list down or makes it fragile. It is read-only: ModScope reads mod folders and logs and never writes, moves or deletes a file. Every suggestion is a change you make in your launcher (enable, disable or reorder) and can reverse there.
 
+For Crusader Kings III the tab also has **Tick Lab**, a read-only scan for script that costs time at speeds 4 and 5, with a profiling guide and benchmark log. See [Tick-Lab.md](Tick-Lab.md).
+
 Each card shows **Why**, **Evidence**, **Risk** and **How to undo**, with one of four labels: _Fix first_, _Suggestion_, _Measured_ or _For information_.
 
 | Finding                             | How it is decided                                                                                                                                                                                                                                                                                                                                        | Games                                            |
