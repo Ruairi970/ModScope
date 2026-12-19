@@ -267,7 +267,10 @@ function activePlayset(ctx) {
 module.exports = {
   id: "paradoxLauncher",
   name: "Paradox Launcher",
-  games: ["1158310"],
+  // Every game whose launcher list is dlc_load.json (core/games/*.json).
+  games: Object.values(require("../games").games)
+    .filter((x) => x.activation?.format === "paradox-dlc-load")
+    .map((x) => x.id),
   detect(ctx) {
     let evidence = [
       ...DB_NAMES,

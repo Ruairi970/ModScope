@@ -5,56 +5,9 @@ const { j, lower, list, read, optional, kv } = require("./discovery"),
   os = require("os");
 const semver = require("semver"),
   { resolveUserDir } = require("./userdir");
-const specs = {
-  1158310: [
-    "Crusader Kings III",
-    "Paradox Interactive/Crusader Kings III",
-    "mod",
-    "Clausewitz blocks, event IDs, references, localisation, replace_path, dlc_load.json",
-  ],
-  268500: [
-    "XCOM 2",
-    "My Games/XCOM2",
-    "XComGame/Mods",
-    "XComMod, class overrides, INI arrays, XComModOptions.ini",
-  ],
-  400750: [
-    "Gates of Hell",
-    "My Games/gates of hell",
-    "mods",
-    "mod.info requirements, options.set list, selected text declarations",
-  ],
-  294100: [
-    "RimWorld",
-    "",
-    "Mods",
-    "About XML, package requirements, ordering, Defs and patch targets",
-  ],
-  489830: [
-    "Skyrim SE",
-    "My Games/Skyrim Special Edition",
-    "Data",
-    "Loose plugin headers and masters, plugins.txt",
-  ],
-  377160: [
-    "Fallout 4",
-    "My Games/Fallout4",
-    "Data",
-    "Loose plugin headers and masters, plugins.txt",
-  ],
-  108600: [
-    "Project Zomboid",
-    "",
-    "mods",
-    "Nested mods, version folders, mod.info and server Mods entries",
-  ],
-  261550: [
-    "Bannerlord",
-    "Mount and Blade II Bannerlord",
-    "Modules",
-    "SubModule XML, requirements, LauncherData singleplayer",
-  ],
-};
+// Each game's folders, activation file and formats are data in core/games/.
+const registry = require("./games"),
+  specs = registry.games;
 // XCOM 2: War of the Chosen unless the user chose otherwise in Settings. The
 // expansion is assumed when its game folder exists, or when only its user
 // folder exists.
@@ -72,28 +25,27 @@ function wotcOf(g, sub = "My Games/XCOM2", home = os.homedir()) {
   }
 }
 function adapter(g) {
-  let [title, sub, folder, coverage] = specs[g.id] || [
-    "Generic",
-    "",
-    "mods",
-    "File fingerprints and structured key comparison only",
-  ];
+  const def = registry.get(g.id);
+  let title = def?.title || "Generic",
+    coverage =
+      def?.coverage || "File fingerprints and structured key comparison only";
   let home = os.homedir(),
     local = process.env.LOCALAPPDATA || j(home, "AppData/Local"),
     probed = null;
   // g.docs is the real Documents folder from the desktop shell (it follows OneDrive
   // redirection). Candidate folders are probed and the winner is reported to the UI.
   const probe = (s) => (probed = resolveUserDir(g, s, { home }));
-  let user =
-    g.user ||
-    {
-      294100: j(local, "../LocalLow/Ludeon Studios/RimWorld by Ludeon Studios"),
-      108600: j(home, "Zomboid"),
-    }[g.id] ||
-    (sub ? probe(sub).dir : "");
+  const fill = (t) => registry.expand(t, { game: g.dir, user, home, local });
+  let fixed = def?.userPath
+    ? registry.expand(def.userPath[process.platform] || def.userPath.default, {
+        home,
+        local,
+      })
+    : "";
+  let user = g.user || fixed || (def?.userDir ? probe(def.userDir).dir : "");
   let version = g.version,
     wotc,
-    dirs = [j(g.dir, folder)],
+    dirs = def ? def.mods.map(fill).filter(Boolean) : [j(g.dir, "mods")],
     configs = [],
     logs = [],
     vanilla = g.dir;
@@ -101,76 +53,26 @@ function adapter(g) {
     logs = ["logs", "crashes", "Logs", "Crashes", "log", "XComGame/Logs"]
       .map((x) => j(user, x))
       .filter(fs.existsSync);
-  switch (g.id) {
-    case "1158310":
-      dirs = [j(user, "mod")];
-      configs = [j(user, "dlc_load.json")];
-      vanilla = j(g.dir, "game");
-      if (!version)
-        try {
-          // The launcher's own settings carry the installed game version,
-          // for example rawVersion "1.19.0.6".
-          let s = JSON.parse(
-            optional(j(g.dir, "launcher/launcher-settings.json")).replace(
-              /^\uFEFF/,
-              "",
-            ) || "{}",
-          );
-          version = (s.rawVersion || s.version || "").match(
-            /^\d+(?:\.\d+){1,3}/,
-          )?.[0];
-        } catch {}
-      break;
-    case "268500":
-      wotc = wotcOf(g, sub, home);
-      if (wotc) {
-        dirs = [j(g.dir, "XCom2-WarOfTheChosen/XComGame/Mods")];
-        if (!g.user) user = probe("My Games/XCOM2 War of the Chosen").dir;
-      }
+  if (def?.logs) logs = def.logs.map(fill).filter(Boolean);
+  if (def?.vanilla) {
+    const options = def.vanilla.map(fill).filter(Boolean);
+    vanilla = options.find((x) => fs.existsSync(x)) || options[0] || g.dir;
+  }
+  const act = def?.activation;
+  if (act?.file && (!act.onlyChosenUser || g.user)) {
+    const f = fill(act.file);
+    if (f) configs = [f];
+  }
+  if (!version && def?.version) version = readVersion(def.version, fill);
+  // XCOM 2 War of the Chosen keeps its mods and settings in separate folders.
+  if (act?.format === "xcom-modoptions") {
+    wotc = wotcOf(g, def.userDir, home);
+    if (wotc) {
+      dirs = [j(g.dir, "XCom2-WarOfTheChosen/XComGame/Mods")];
+      if (!g.user) user = probe("My Games/XCOM2 War of the Chosen").dir;
       configs = [j(user, "XComGame/Config/XComModOptions.ini")];
       logs = [j(user, "XComGame/Logs")];
-      break;
-    case "261550": {
-      configs = [j(user, "Configs/LauncherData.xml")];
-      if (!version)
-        try {
-          version = xml(read(j(g.dir, "bin/Win64_Shipping_Client/Version.xml")))
-            .Version.Singleplayer["@Value"];
-        } catch {}
-      break;
     }
-    case "400750": {
-      if (g.user) configs = [j(user, "options.set")];
-      break;
-    }
-    case "294100":
-      if (!version)
-        version = optional(j(g.dir, "Version.txt")).match(
-          /^\s*(\d+\.\d+(?:\.\d+)?)/,
-        )?.[1];
-      if (!g.user && process.platform === "linux")
-        user = j(
-          home,
-          ".config/unity3d/Ludeon Studios/RimWorld by Ludeon Studios",
-        );
-      configs = [j(user, "Config/ModsConfig.xml")];
-      logs = [j(user, "Player.log")];
-      break;
-    case "489830":
-    case "377160":
-      configs = [
-        j(
-          local,
-          g.id === "489830" ? "Skyrim Special Edition" : "Fallout4",
-          "plugins.txt",
-        ),
-      ];
-      vanilla = dirs[0];
-      break;
-    case "108600":
-      dirs.push(j(user, "mods"));
-      logs = [j(user, "console.txt")];
-      break;
   }
   if (g.config) configs = [g.config];
 
@@ -185,18 +87,14 @@ function adapter(g) {
             .map((f) => p.basename(f))
             .join(", ") || "No configuration detected"
         : "Manual checklist only",
-    Precedence:
-      {
-        1158310: "Loose-path and replacement evidence",
-        268500: "INI operations only",
-        294100: "Version folders, direct Defs and XPath comparisons",
-        489830: "Plugin requirements only",
-        377160: "Plugin requirements only",
-      }[g.id] || "Engine precedence unknown",
+    Precedence: def?.precedence || "Engine precedence unknown",
     Limits: "No runtime verification or subscription data",
   };
+  const ctx = { ...g, def, version };
   return {
     title,
+    def,
+    family: def?.family || "",
     version,
     ...(wotc != null && { wotc }),
     capabilities,
@@ -220,9 +118,40 @@ function adapter(g) {
             candidates: [],
           },
     vanilla,
-    metadata: (m) => meta({ ...g, version }, m),
-    order: () => order(g, configs[0], user),
+    metadata: (m) => meta(ctx, m),
+    order: () => order(ctx, configs[0], user),
   };
+}
+// The installed game version from the file the game definition names.
+function readVersion(v, fill) {
+  const files = [v.file, ...(v.alternatives || [])].map(fill).filter(Boolean);
+  for (const file of files)
+    try {
+      switch (v.format) {
+        case "paradox-launcher-settings": {
+          // The launcher's own settings carry the installed game version,
+          // for example rawVersion "1.19.0.6".
+          const t = optional(file);
+          if (!t) continue;
+          const s = JSON.parse(t.replace(/^\uFEFF/, "") || "{}");
+          const found = (s.rawVersion || s.version || "").match(
+            /^\d+(?:\.\d+){1,3}/,
+          )?.[0];
+          if (found) return found;
+          break;
+        }
+        case "rimworld-version": {
+          const found = optional(file).match(/^\s*(\d+\.\d+(?:\.\d+)?)/)?.[1];
+          if (found) return found;
+          break;
+        }
+        case "bannerlord-version":
+          if (fs.existsSync(file))
+            return xml(read(file)).Version.Singleplayer["@Value"];
+          break;
+      }
+    } catch {}
+  return undefined;
 }
 function parseGem(t) {
   // Text-only GEM groups, e.g. {mod {name "X"} {require "mod_123"}}
@@ -266,11 +195,16 @@ function strings(xs) {
 function order(g, f, user) {
   if (Array.isArray(g.order)) return g.order;
   if (!f || !fs.existsSync(f)) return null;
-  let t = read(f);
-  switch (g.id) {
-    case "1158310":
-      return JSON.parse(t).enabled_mods?.map((x) => lower(x).split("/").pop());
-    case "268500": {
+  let t = read(f),
+    def = g.def || registry.get(g.id);
+  switch (def?.activation?.format) {
+    case "paradox-dlc-load":
+      return JSON.parse(t.replace(/^\uFEFF/, "")).enabled_mods?.map((x) =>
+        lower(x).split("/").pop(),
+      );
+    case "paradox-content-load":
+      return contentLoad(t);
+    case "xcom-modoptions": {
       if (!/\bActiveMods\s*=/i.test(t)) {
         let aml = require("./xcom").parseAML(t);
         if (aml) return aml;
@@ -287,7 +221,7 @@ function order(g, f, user) {
       }
       return found ? active : null;
     }
-    case "400750": {
+    case "gem-options": {
       let mods = parseGem(t)
         .find((x) => x[0] === "options")
         ?.find((x) => x[0] === "mods");
@@ -295,13 +229,13 @@ function order(g, f, user) {
         ? strings(mods.slice(1)).map((x) => x.replace(/:\d+$/, ""))
         : null;
     }
-    case "108600": {
+    case "zomboid-server-ini": {
       let mods = ini(t).find((x) => lower(x.k) === "mods");
       return mods
         ? strings(mods.v.split(";")).map((x) => x.replace(/^\\/, ""))
         : null;
     }
-    case "261550": {
+    case "bannerlord-launcherdata": {
       let root = xml(t).UserData?.SingleplayerData?.ModDatas;
       if (root == null) return null;
       let rows = many(root.UserModData);
@@ -315,45 +249,26 @@ function order(g, f, user) {
         .filter((x) => lower(x.IsSelected) === "true")
         .map((x) => x.Id);
     }
-    case "294100": {
+    case "rimworld-modsconfig": {
       let active = xml(t).ModsConfigData?.activeMods;
       return active == null ? null : strings(many(active.li));
     }
-    case "489830":
-    case "377160": {
+    case "plugins-txt": {
       if (
-        g.id === "377160" &&
-        ["Fallout4.ini", "Fallout4Custom.ini"].some((file) =>
+        (def.activation.testFileInis || []).some((file) =>
           /^\s*sTestFile\d*\s*=\s*\S+/im.test(optional(j(user, file))),
         )
       )
         throw Error(
           "Fallout4 INI test files override plugins.txt. Confirm activation manually.",
         );
-      let implicit =
-        g.id === "489830"
-          ? [
-              "Skyrim.esm",
-              "Update.esm",
-              "Dawnguard.esm",
-              "HearthFires.esm",
-              "Dragonborn.esm",
-            ]
-          : [
-              "Fallout4.esm",
-              "DLCRobot.esm",
-              "DLCworkshop01.esm",
-              "DLCCoast.esm",
-              "DLCworkshop02.esm",
-              "DLCworkshop03.esm",
-              "DLCNukaWorld.esm",
-              "DLCUltraHighResolution.esm",
-            ];
-      implicit.push(
-        ...optional(
-          j(g.dir, g.id === "489830" ? "Skyrim.ccc" : "Fallout4.ccc"),
-        ).split(/\r?\n/),
-      );
+      let implicit = [...(def.implicitPlugins || [])];
+      if (def.creationClub)
+        implicit.push(
+          ...optional(registry.expand(def.creationClub, { game: g.dir })).split(
+            /\r?\n/,
+          ),
+        );
       let names = new Set(list(j(g.dir, "Data")).map((x) => lower(x.name)));
       let rows = t
         .split(/\r?\n/)
@@ -370,10 +285,42 @@ function order(g, f, user) {
       return null;
   }
 }
+// Victoria 3 and Europa Universalis V: the launcher writes the enabled mods to
+// content_load.json. Its layout is not documented, so entries are read
+// leniently: every "path" in an enabledMods list (or a plain string there), in
+// order. Matching is by the mod's folder (inventory()).
+const contentKey = (x) => lower(p.normalize(String(x)).replace(/[\\/]+$/, ""));
+function contentLoad(t) {
+  let obj = JSON.parse(t.replace(/^\uFEFF/, ""));
+  let list = obj?.enabledMods ?? obj?.enabled_mods;
+  if (!Array.isArray(list)) return null;
+  return list
+    .map((x) => (typeof x === "string" ? x : x?.path))
+    .filter((x) => typeof x === "string" && x)
+    .map(contentKey);
+}
 function meta(g, m) {
+  const format = (g.def || registry.get(g.id))?.metadata;
   let d = m.path,
     find = (re) => list(d).find((x) => x.isFile() && re.test(x.name))?.name;
-  if (g.id === "1158310") {
+  if (format === "paradox-metadata-json") {
+    let file = j(d, ".metadata", "metadata.json");
+    if (!fs.existsSync(file)) return;
+    let a = JSON.parse(read(file).replace(/^\uFEFF/, ""));
+    m.metadataState = "Parsed";
+    m.name = typeof a.name === "string" && a.name ? a.name : m.name;
+    m.id = m.workshop || (typeof a.id === "string" && a.id) || m.name;
+    if (typeof a.id === "string" && a.id) m.publishedId ??= a.id;
+    m.version = typeof a.version === "string" ? a.version : undefined;
+    m.supported =
+      typeof a.supported_game_version === "string"
+        ? a.supported_game_version
+        : undefined;
+    m.replace = many(a.game_custom_data?.replace_paths)
+      .filter((x) => typeof x === "string")
+      .map((x) => lower(x).replace(/\/$/, ""));
+  }
+  if (format === "paradox-descriptor") {
     let f = find(/^descriptor\.mod$/i);
     if (!f && !m.external) return;
     m.metadataState = "Parsed";
@@ -390,7 +337,7 @@ function meta(g, m) {
       .filter((x) => x.k === "replace_path")
       .map((x) => lower(x.v).replace(/\/$/, ""));
   }
-  if (g.id === "268500") {
+  if (format === "xcommod") {
     let f = find(/\.xcommod$/i);
     if (!f) return require("./xcom").metadata(g, m);
     m.metadataState = "Parsed";
@@ -405,8 +352,8 @@ function meta(g, m) {
       .filter((x) => /^(requiredmods?|requireddlcs?)$/i.test(x.k))
       .flatMap((x) => x.v.split(",").map((s) => s.trim()));
   }
-  if (g.id === "268500") require("./xcom").metadata(g, m);
-  if (g.id === "400750" && find(/^mod\.info$/i)) {
+  if (format === "xcommod") require("./xcom").metadata(g, m);
+  if (format === "gem-modinfo" && find(/^mod\.info$/i)) {
     let rows = parseGem(read(j(d, find(/^mod\.info$/i))));
     rows = rows.find((x) => x[0] === "mod")?.slice(1) || rows;
     let vals = (k) =>
@@ -422,7 +369,7 @@ function meta(g, m) {
       .join(" – ");
     m.requires = vals("require").map((x) => x.replace(/^mod_(\d+)$/i, "$1"));
   }
-  if (g.id === "108600") {
+  if (format === "zomboid-modinfo") {
     let choices = list(d)
       .filter(
         (x) =>
@@ -487,7 +434,7 @@ function meta(g, m) {
     m.metadataFolder = folder || ".";
   }
   if (
-    g.id === "294100" &&
+    format === "rimworld-about" &&
     list(d).some((x) => x.isDirectory() && x.name === "About") &&
     fs.existsSync(j(d, "About/About.xml"))
   ) {
@@ -545,7 +492,10 @@ function meta(g, m) {
     ])
       m[k] = strings(rows(key));
   }
-  if (g.id === "261550" && fs.existsSync(j(d, "SubModule.xml"))) {
+  if (
+    format === "bannerlord-submodule" &&
+    fs.existsSync(j(d, "SubModule.xml"))
+  ) {
     let a = xml(read(j(d, "SubModule.xml"))).Module;
     if (!clean(a?.Id?.["@value"])) {
       m.name = clean(a?.Name?.["@value"]) || m.name;
@@ -602,6 +552,9 @@ function meta(g, m) {
   }
 }
 function inventory(g, a, errors) {
+  const def = a.def || registry.get(g.id),
+    descriptors = def?.metadata === "paradox-descriptor",
+    plugins = def?.metadata === "tes4-plugin";
   let mods = [],
     seen = new Set(),
     external = new Map(),
@@ -730,7 +683,7 @@ function inventory(g, a, errors) {
       workshop && "ugc_" + workshop + ".mod",
       // CK3 saves, dlc_load.json and Irony list descriptors as "mod/<file>.mod".
       m.external && "mod/" + p.basename(m.external),
-      workshop && g.id === "1158310" && "mod/ugc_" + workshop + ".mod",
+      workshop && descriptors && "mod/ugc_" + workshop + ".mod",
       path,
     ]
       .filter(Boolean)
@@ -740,10 +693,11 @@ function inventory(g, a, errors) {
     m.activationSource = "Unknown";
     mods.push(m);
   }
-  // CK3: read every launcher descriptor (mod/*.mod) before any folder is indexed,
-  // so a Workshop folder without its own descriptor.mod still gets the name,
-  // version and dependencies the game reads from mod/ugc_<id>.mod.
-  if (g.id === "1158310")
+  // Paradox launcher games: read every launcher descriptor (mod/*.mod) before
+  // any folder is indexed, so a Workshop folder without its own descriptor.mod
+  // still gets the name, version and dependencies the game reads from
+  // mod/ugc_<id>.mod.
+  if (descriptors)
     for (let d of a.dirs)
       for (let f of children(d).filter(
         (x) => x.isFile() && /\.mod$/i.test(x.name),
@@ -806,13 +760,15 @@ function inventory(g, a, errors) {
         info = items[id];
       let before = mods.length;
       let sub =
-        g.id === "108600" &&
+        def?.workshopSubfolder &&
         list(dir).some((x) => x.name === id && x.isDirectory())
-          ? children(j(root, "mods")).filter((x) => x.isDirectory())
+          ? children(j(root, def.workshopSubfolder)).filter((x) =>
+              x.isDirectory(),
+            )
           : [];
       if (sub.length)
         for (let c of sub)
-          add(j(root, "mods", c.name), id, info, false, !!info);
+          add(j(root, def.workshopSubfolder, c.name), id, info, false, !!info);
       else add(root, id, info, false, !!info);
       for (let m of mods.slice(before)) {
         if (pending.has(id))
@@ -830,15 +786,16 @@ function inventory(g, a, errors) {
   for (let d of a.dirs) {
     let entries = children(d);
     for (let x of entries) {
-      if (["489830", "377160"].includes(g.id) && d === a.vanilla) {
+      if (plugins && d === a.vanilla) {
         if (x.isFile() && /\.(esm|esp|esl)$/i.test(x.name))
           add(j(d, x.name), null, {}, true);
       } else if (x.isDirectory()) add(j(d, x.name));
     }
   }
   for (let t of targets.values()) add(t);
-  if (g.id === "294100") {
-    let data = j(g.dir, "Data");
+  // Packages that ship with the game (RimWorld's Core and DLC in Data).
+  if (def?.builtinPackages) {
+    let data = registry.expand(def.builtinPackages, { game: g.dir });
     for (let x of children(data))
       if (
         x.isDirectory() &&
@@ -865,19 +822,23 @@ function inventory(g, a, errors) {
       m.activationSource = g.order
         ? "Manual checklist"
         : p.basename(a.configs[0] || "");
-      if (g.order || !["489830", "377160"].includes(g.id)) m.enabled = false;
+      if (g.order || !plugins) m.enabled = false;
       if (g.order) {
         bind(m.path, m);
         continue;
       }
-      if (g.id === "1158310") {
+      if (descriptors) {
         if (m.external) bind(p.basename(m.external), m);
         if (m.workshop) bind("ugc_" + m.workshop + ".mod", m);
         if (!m.external && !m.workshop) m.enabled = null;
+      } else if (def?.activation?.format === "paradox-content-load") {
+        bind(contentKey(m.path), m);
       } else {
         if (!m.amlDisabled) bind(m.id, m);
-        if (g.id === "294100" && m.workshop) bind(m.id + "_steam", m);
-        if (g.id === "400750" && m.workshop) bind("mod_" + m.workshop, m);
+        if (def?.metadata === "rimworld-about" && m.workshop)
+          bind(m.id + "_steam", m);
+        if (def?.metadata === "gem-modinfo" && m.workshop)
+          bind("mod_" + m.workshop, m);
       }
     }
     for (let [pos, id] of enabled.entries()) {

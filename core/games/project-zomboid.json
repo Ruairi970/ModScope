@@ -1,0 +1,20 @@
+{
+  "id": "108600",
+  "title": "Project Zomboid",
+  "userPath": {
+    "default": "{home}/Zomboid"
+  },
+  "mods": [
+    "{game}/mods",
+    "{user}/mods"
+  ],
+  "workshopSubfolder": "mods",
+  "activation": {
+    "format": "zomboid-server-ini"
+  },
+  "metadata": "zomboid-modinfo",
+  "logs": [
+    "{user}/console.txt"
+  ],
+  "coverage": "Nested mods, version folders, mod.info and server Mods entries"
+}

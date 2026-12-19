@@ -1,0 +1,27 @@
+{
+  "id": "236850",
+  "title": "Europa Universalis IV",
+  "family": "paradox",
+  "userDir": "Paradox Interactive/Europa Universalis IV",
+  "mods": [
+    "{user}/mod"
+  ],
+  "vanilla": [
+    "{game}/game",
+    "{game}"
+  ],
+  "activation": {
+    "file": "{user}/dlc_load.json",
+    "format": "paradox-dlc-load"
+  },
+  "metadata": "paradox-descriptor",
+  "version": {
+    "file": "{game}/launcher-settings.json",
+    "format": "paradox-launcher-settings",
+    "alternatives": [
+      "{game}/launcher/launcher-settings.json"
+    ]
+  },
+  "coverage": "Clausewitz descriptor.mod, dependencies, replace_path, dlc_load.json, top-level script keys in common/ and events/",
+  "precedence": "Loose-path evidence; script object precedence unverified"
+}

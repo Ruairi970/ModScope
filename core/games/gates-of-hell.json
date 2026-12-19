@@ -1,0 +1,15 @@
+{
+  "id": "400750",
+  "title": "Gates of Hell",
+  "userDir": "My Games/gates of hell",
+  "mods": [
+    "{game}/mods"
+  ],
+  "activation": {
+    "file": "{user}/options.set",
+    "format": "gem-options",
+    "onlyChosenUser": true
+  },
+  "metadata": "gem-modinfo",
+  "coverage": "mod.info requirements, options.set list, selected text declarations"
+}

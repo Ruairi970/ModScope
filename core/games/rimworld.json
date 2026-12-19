@@ -1,0 +1,26 @@
+{
+  "id": "294100",
+  "title": "RimWorld",
+  "userPath": {
+    "default": "{local}/../LocalLow/Ludeon Studios/RimWorld by Ludeon Studios",
+    "linux": "{home}/.config/unity3d/Ludeon Studios/RimWorld by Ludeon Studios"
+  },
+  "mods": [
+    "{game}/Mods"
+  ],
+  "builtinPackages": "{game}/Data",
+  "activation": {
+    "file": "{user}/Config/ModsConfig.xml",
+    "format": "rimworld-modsconfig"
+  },
+  "metadata": "rimworld-about",
+  "version": {
+    "file": "{game}/Version.txt",
+    "format": "rimworld-version"
+  },
+  "logs": [
+    "{user}/Player.log"
+  ],
+  "coverage": "About XML, package requirements, ordering, Defs and patch targets",
+  "precedence": "Version folders, direct Defs and XPath comparisons"
+}

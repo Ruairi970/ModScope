@@ -114,6 +114,25 @@ function definitions(path, t, id) {
   }
   if (id === "1158310" && /\.(txt|gui|yml)$/.test(path))
     return require("./ck3").definitions(path, t);
+  // Other Paradox games: each top-level object in common/ and events/ script
+  // files, keyed by its folder. Which copy the game uses is not modelled for
+  // these games, so overlaps are reported for review only.
+  if (
+    /^(?:common|events)\/.+\.txt$/.test(path) &&
+    require("./games").paradox(id)
+  ) {
+    for (let x of script(t)) {
+      if (!x.k || x.k === "namespace" || x.k.startsWith("@")) continue;
+      // Older games key events by type (country_event = { id = x.1 }).
+      let id =
+        path.startsWith("events/") && Array.isArray(x.v)
+          ? x.v.find((y) => y.k === "id")?.v
+          : null;
+      if (typeof id === "string" && id) add("events/" + id, x.v, x.line);
+      else add(dir + "/" + x.k, x.v, x.line);
+    }
+    return out;
+  }
   if (id === "268500" && path.endsWith(".ini"))
     return require("./xcom").definitions(path, t);
   if (id === "294100" && path.endsWith(".xml"))

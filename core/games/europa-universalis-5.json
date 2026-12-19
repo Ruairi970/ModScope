@@ -1,0 +1,24 @@
+{
+  "id": "3450310",
+  "title": "Europa Universalis V",
+  "family": "paradox",
+  "userDir": "Paradox Interactive/Europa Universalis V",
+  "mods": [
+    "{user}/mod"
+  ],
+  "vanilla": [
+    "{game}/game",
+    "{game}"
+  ],
+  "activation": {
+    "file": "{user}/content_load.json",
+    "format": "paradox-content-load"
+  },
+  "metadata": "paradox-metadata-json",
+  "version": {
+    "file": "{game}/launcher/launcher-settings.json",
+    "format": "paradox-launcher-settings"
+  },
+  "coverage": ".metadata/metadata.json, replace_paths, content_load.json (format read leniently), top-level script keys in common/ and events/",
+  "precedence": "Loose-path evidence; script object precedence unverified"
+}

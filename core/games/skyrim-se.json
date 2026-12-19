@@ -1,0 +1,26 @@
+{
+  "id": "489830",
+  "title": "Skyrim SE",
+  "userDir": "My Games/Skyrim Special Edition",
+  "mods": [
+    "{game}/Data"
+  ],
+  "vanilla": [
+    "{game}/Data"
+  ],
+  "activation": {
+    "file": "{local}/Skyrim Special Edition/plugins.txt",
+    "format": "plugins-txt"
+  },
+  "metadata": "tes4-plugin",
+  "implicitPlugins": [
+    "Skyrim.esm",
+    "Update.esm",
+    "Dawnguard.esm",
+    "HearthFires.esm",
+    "Dragonborn.esm"
+  ],
+  "creationClub": "{game}/Skyrim.ccc",
+  "coverage": "Loose plugin headers and masters, plugins.txt",
+  "precedence": "Plugin requirements only"
+}
