@@ -1173,7 +1173,13 @@ function order() {
             " · " +
             esc(x.type),
         )
-        .join("<br>") || "None identified.",
+        .join("<br>") ||
+        // XCOM 2 (and 108600) requirements are checked, but they do not set the
+        // load order, so they make no edge here (core/graph.js).
+        (["268500", "108600"].includes(String(s.gameId)) &&
+        s.mods.some((m) => m.requires?.length)
+          ? "None identified. In this game a requirement only has to be installed and enabled; it does not set the load order. Requirements are listed in the Required providers column above."
+          : "None identified."),
     )
   );
 }
@@ -2227,15 +2233,28 @@ async function action(a, i) {
       for (let k of ["extra", "user", "config", "logs", "pins", "order"])
         delete g[k];
       break;
-    case "apply":
+    case "apply": {
+      // An out-of-range limit is corrected in the box and shown, not applied
+      // silently: the user presses Apply again to rescan with it.
+      const typed = Number(val("limit")),
+        limit = Math.min(4096, Math.max(16, Math.round(typed) || 1024));
+      if (typed && typed !== limit) {
+        $("#limit").value = limit;
+        return toast(
+          "Text limit must be 16–4096 KiB. It is now " +
+            limit +
+            " KiB; press Apply again to rescan.",
+        );
+      }
       g.version = val("version");
-      g.limit = Math.min(4096, Math.max(16, Number(val("limit")) || 1024));
+      g.limit = limit;
       // War of the Chosen is detected; a changed box becomes the user's choice.
       if ($("#wotc") && $("#wotc").checked !== !!(s?.wotc ?? g.wotc)) {
         g.wotc = $("#wotc").checked;
         g.wotcManual = true;
       }
       return scan();
+    }
     case "envreport":
       return output(JSON.stringify(await job("envreport"), null, 2), "json");
     case "readRules": {
