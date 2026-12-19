@@ -107,11 +107,59 @@ What changed:
 6. **Startup** draws from the stored settings and the `ui:` record first, then
    loads the scan, then looks for games in the background.
 
-The remaining size is mostly `details` rows on findings (Phase 6 of the review).
+The remaining size was mostly `details` rows on findings; see the next section.
+
+## Lighter scan results (December 2026)
+
+Same `npm run bench:ui` workload, two runs each, against the Phase 4 code
+(`MODSCOPE_ROOT=<checkout>`) and this one:
+
+| What                           | Before  | After   |
+| ------------------------------ | ------- | ------- |
+| Whole scan result              | 68.9 MB | 38.6 MB |
+| Findings                       | 50.6 MB | 20.3 MB |
+| Sent to the window             | 52.5 MB | 22.2 MB |
+| One IPC hop (structured clone) | 121 ms  | 55 ms   |
+| Click to result on screen      | 0.97 s  | 0.49 s  |
+| Startup: scan on screen        | 0.29 s  | 0.16 s  |
+| Peak RSS (bench process)       | 790 MiB | 623 MiB |
+| Scan itself                    | 2.5 s   | 2.7 s   |
+
+`npm run bench:ck3` (154 mods, 19,662 files): RSS after the first scan went from
+513 to 448 MiB; scan times are unchanged within noise.
+
+What changed:
+
+1. **Slim Definitions rows** (`slim()` in `core/evidence.js`). They were 43 of the
+   51 MB of findings. Rows no longer carry the parser flags `ck3`, `engine` and
+   `archive`; `kind` appears only where it differs from the first row (every row
+   keeps `key`, which the Patch Builder filters by); `val` is 16 hex; and the sample text is kept only on the first row of
+   each distinct value, at most four per finding. The finding id is still
+   computed from the full rows, so labels and reviews keep matching across the
+   update. Rows are copied, so the analysis keeps the originals. No row cap was
+   needed: rimworld and loadtime patches read every provider row, and only 8 of
+   5,668 findings here have more than 50 rows.
+2. **Per-finding constants hoisted.** `game` and `version` (already on the scan)
+   and the fixed `risk` text are no longer stored on each finding; the Evidence
+   dialog shows the same text. The `evidence` line lists the first 8 providers
+   plus "+N more" (the dialog's mod table lists all of them).
+3. **Less churn while scanning.** Parser records are extended in place instead
+   of copied (`record()` in `core/scan.js`, same keys and order).
+4. **Optimise reuses the scan's hashes.** The optimise job points
+   `core/optimise/walk.js` at `index.db`; a file whose size, times and inode
+   match the stored stamp is not read again, and new hashes are written back.
+5. **The hash cache is pruned.** After a scan, cached hashes under a scanned mod
+   folder that were not listed this time (removed or updated files) are deleted,
+   using a key range on the primary key.
+6. **Original case for file paths.** Files findings keep `file` in lower case
+   for matching and add `shown`, the first provider's spelling, for display.
+
+The scan takes about 0.2 s longer on this fixture (copying the rows and
+recording the listed paths); the handoff saves about 0.5 s of that back, and the
+window and main process stay responsive for longer.
 
 ## Package size and small jobs (December 2026)
 
 - The Windows package keeps only the English Chromium locale packs (`en-US.pak`, `en-GB.pak`); the other 53 packs (about 46 MB unpacked) are dropped in `package.js`. The UI is English only, and Chromium falls back to en-US for any other system language. The installer removes the old `locales` folder on update.
 - `worker.js` loads the diagnostics, scan and discovery modules only for the jobs that use them. Loading all three costs about 18 ms warm and 34 ms cold on Linux, so mod list, settings and build jobs now start that much sooner.
 - asar packing was not tried: it needs a Windows cold-start measurement first.
-

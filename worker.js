@@ -37,6 +37,8 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
     case "rules":
       return require("./core/graph").validate(JSON.parse(path));
     case "optimise":
+      // Reuse the scan's stored file hashes instead of reading files again.
+      require("./core/optimise/walk").useStore(db);
       return require("./core/optimise").optimise(
         s,
         workerData.session,

@@ -63,8 +63,11 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
     limited = false;
   const db = new DatabaseSync(dbfile);
   db.exec(
-    "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS hashes(path TEXT PRIMARY KEY,stamp TEXT,h TEXT); CREATE TABLE IF NOT EXISTS timings(game TEXT PRIMARY KEY,data TEXT); CREATE TEMP TABLE providers(path TEXT,i INTEGER,h TEXT,file TEXT); BEGIN",
+    "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS hashes(path TEXT PRIMARY KEY,stamp TEXT,h TEXT); CREATE TABLE IF NOT EXISTS timings(game TEXT PRIMARY KEY,data TEXT); CREATE TEMP TABLE providers(path TEXT,i INTEGER,h TEXT,file TEXT); CREATE TEMP TABLE seen(path TEXT PRIMARY KEY); BEGIN",
   );
+  // Every file listed this scan. Cached hashes under a scanned mod folder that
+  // were not seen belong to removed or updated files and are dropped at the end.
+  const saw = db.prepare("insert or ignore into seen values(?)");
   const get = db.prepare("select h from hashes where path=? and stamp=?"),
     save = db.prepare("insert or replace into hashes values(?,?,?)"),
     put = db.prepare("insert into providers values(?,?,?,?)");
@@ -163,7 +166,9 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
         role = x.kind === "reference" ? "reference" : "definition";
       if (x.kind !== "syntax")
         owner(key, i, path, archive ? "archive" : role, x.line);
-      let row = { ...x, i, file: path, engine: !!scoped, archive };
+      // Records are fresh objects from the parser: extend them in place (same keys,
+      // same order as a spread) instead of copying each one.
+      let row = Object.assign(x, { i, file: path, engine: !!scoped, archive });
       if (x.kind === "reference") {
         refs.push(row);
         continue;
@@ -194,6 +199,7 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
         errs = [],
         sink = { push: (e) => errs.push([list.length, e]) };
       for (let [f, st] of files(m.path, sink)) {
+        saw.run(f);
         const path = lower(m.plugin ? m.name : p.relative(m.path, f)),
           stamp = [st.size, st.mtimeMs, st.ctimeMs, st.ino].join("|"),
           text = textFile.test(path),
@@ -439,6 +445,19 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
     };
     engine.dependencies?.(ctx);
     let order = graph(g, mods, issue);
+    // A key range on the primary key, [root, root with its last separator
+    // bumped by one), is exactly the paths under root and uses the index.
+    const prune = db.prepare(
+      "delete from hashes where path>=? and path<? and path not in (select path from seen)",
+    );
+    for (const m of mods)
+      if (!m.missing && m.path && !m.plugin) {
+        const root = j(m.path, "/"),
+          end =
+            root.slice(0, -1) +
+            String.fromCharCode(root.charCodeAt(root.length - 1) + 1);
+        prune.run(root, end);
+      }
     db.exec("COMMIT; CREATE INDEX paths ON providers(path)");
     step({ name: "Comparing files between mods" });
     fileAnalysis({ ...ctx, order });
