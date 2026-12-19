@@ -12,7 +12,10 @@ const fs = require("fs"),
   { xml, ini } = require("./formats");
 
 const MAX = 8388608,
-  KEEP_AUTO = 30;
+  KEEP_AUTO = 30,
+  // "test" backups hold the full list from before a test. Pruning automatic
+  // backups never touches them, so "Restore your list" always works.
+  KEEP_TEST = 10;
 const sha = (x) => crypto.createHash("sha256").update(x).digest("hex");
 
 // One entry per game: how the file lists active mods, how an entry is matched to
@@ -271,8 +274,11 @@ function snapshot(g, data, s, label, kind = "manual") {
     hash = sha(x.buf),
     dir = store(data, g, t.file),
     all = backups(dir);
-  // Repeated automatic backups of an unchanged list add nothing.
+  // Repeated automatic backups of an unchanged list add nothing. A test backup
+  // of an unchanged list still gets its own, unpruned, copy.
   if (kind === "auto" && all[0]?.sha === hash) return all[0];
+  if (kind === "test" && all[0]?.sha === hash && all[0].kind === "test")
+    return all[0];
   let entries = parse(g, x.text) || [],
     map = resolve(g, s?.mods || [], entries),
     time = Date.now(),
@@ -292,8 +298,13 @@ function snapshot(g, data, s, label, kind = "manual") {
   fs.writeFileSync(p.join(dir, b.id + ".json"), JSON.stringify(b), {
     flag: "wx",
   });
-  for (let old of all.filter((y) => y.kind === "auto").slice(KEEP_AUTO - 1))
-    fs.rmSync(p.join(dir, old.id + ".json"), { force: true });
+  for (let [k, n] of [
+    ["auto", KEEP_AUTO],
+    ["test", KEEP_TEST],
+  ])
+    if (kind === k)
+      for (let old of all.filter((y) => y.kind === k).slice(n - 1))
+        fs.rmSync(p.join(dir, old.id + ".json"), { force: true });
   return b;
 }
 // Replace the file only if it still matches what the user looked at.
@@ -321,7 +332,8 @@ function replace(file, base, bytes) {
     throw Error("The mod list did not save correctly. Restore a backup.");
 }
 // Write a new enabled list. `ids` are indexes into s.mods in load order.
-function apply(g, data, s, { ids, base, label }) {
+// `test` marks the first write of a test: its backup is the user's full list.
+function apply(g, data, s, { ids, base, label, test }) {
   let t = target(g),
     f = FORMATS[g.id];
   if (!t.writable) throw Error(t.reason);
@@ -332,6 +344,14 @@ function apply(g, data, s, { ids, base, label }) {
     map = resolve(g, s.mods, entries),
     raw = new Map();
   map.forEach((i, k) => i != null && !raw.has(i) && raw.set(i, entries[k]));
+  // Built-in content (RimWorld Core and DLCs) is never switched off from here.
+  let wanted = new Set(ids);
+  for (let i of raw.keys())
+    if (s.mods[i].builtin && !wanted.has(i))
+      throw Error(
+        s.mods[i].name +
+          " is part of the game and stays on. Nothing was changed.",
+      );
   let queue = ids.map((i) => raw.get(i) ?? f.entry(s.mods[i])),
     seen = new Set(),
     out = [];
@@ -343,13 +363,17 @@ function apply(g, data, s, { ids, base, label }) {
   let text = f.write(x.text, out);
   if (JSON.stringify(f.parse(text)) !== JSON.stringify(out))
     throw Error("Could not build the new list safely. Nothing was changed.");
-  let backup = snapshot(g, data, s, label || "Before test", "auto");
-  replace(
-    t.file,
-    base || sha(x.buf),
-    Buffer.from((x.bom ? "\uFEFF" : "") + text),
-  );
-  return { file: t.file, backup: backup.id, entries: out, sha: sha(text) };
+  let backup = snapshot(
+      g,
+      data,
+      s,
+      label || "Before test",
+      test ? "test" : "auto",
+    ),
+    bytes = Buffer.from((x.bom ? "\uFEFF" : "") + text);
+  replace(t.file, base || sha(x.buf), bytes);
+  // The hash of the bytes on disk, BOM included, so it works as the next base.
+  return { file: t.file, backup: backup.id, entries: out, sha: sha(bytes) };
 }
 function restore(g, data, s, { id, base }) {
   let t = target(g);

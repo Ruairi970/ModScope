@@ -73,6 +73,42 @@ async function leanChecks() {
   });
   assert.ok(!(await w.locator('[data-a="lean-build"]').isDisabled()));
 }
+// Backups & testing: counts and the halving search follow the list actually
+// written, even when the rescan no longer resolves a switched-off mod's needs;
+// "Keep this list" puts the saved Load Order checklist back; mods outside the
+// list are offered.
+async function modlistChecks(live, ids) {
+  const written = () =>
+    JSON.parse(fs.readFileSync(live, "utf8")).enabled_mods.length;
+  await visit(15);
+  await w.getByText("Halving search").waitFor();
+  // The last mod needs the first, which is in the half that goes off. The scan
+  // fixture has no real requirement, so the next rescan forgets it.
+  await w.evaluate((ids) => {
+    const at = (x) => s.mods.findIndex((m) => m.workshop === String(x));
+    s.mods[at(ids[ids.length - 1])].needs = [at(ids[0])];
+    g.order = ["checklist-marker"];
+  }, ids);
+  await click("ml-search");
+  await w.getByText(/150 suspects left, 76 of them off now/).waitFor();
+  assert.equal(written(), 74);
+  await w.getByText(/^74 on$/).waitFor();
+  await w.getByText(/^76 off$/).waitFor();
+  // The dependant was off, so "gone" keeps it as a suspect, and it still goes
+  // off with the first mod, from the requirement saved when the test started.
+  await click("ml-gone");
+  await w.getByText(/76 suspects left, 39 of them off now/).waitFor();
+  await w.getByText(/^39 off$/).waitFor();
+  await click("ml-search-stop");
+  await click("ml-end");
+  assert.deepEqual(await w.evaluate(() => [g.order, d.modlist.testing]), [
+    ["checklist-marker"],
+    null,
+  ]);
+  // Mods the test switched off are now outside the game's list, and offered.
+  await w.getByText(/installed mods not in your list/).waitFor();
+  await w.evaluate(() => (g.order = undefined));
+}
 async function dialogPath(path) {
   await app.evaluate(({ dialog }, file) => {
     dialog.showOpenDialog = async () => ({ filePaths: [file] });
@@ -430,6 +466,7 @@ async function scan(a) {
       .getByText(/Before test/)
       .first()
       .waitFor();
+    await modlistChecks(live, ids);
     fs.rmSync(live);
     await require("./guided-ui")({
       win: () => w,

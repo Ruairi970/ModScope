@@ -5,15 +5,22 @@
 // refuses if the file changed since it was read. Uses app.js globals at call time.
 const ModLists = (() => {
   let info = null,
-    loading = false;
-  const st = () => (d.modlist ??= { off: [], keep: [], testing: null });
+    loading = null;
+  const st = () =>
+    (d.modlist ??= { off: [], keep: [], add: [], testing: null });
   const fresh = () =>
     info && info.dir === g.dir && info.scanTime === s?.time && !info.dirty;
-  async function refresh() {
-    if (loading) return;
-    loading = true;
+  // Callers awaiting a refresh that is already running get the same promise.
+  function refresh() {
+    return (loading ??= load().finally(() => (loading = null)));
+  }
+  async function load() {
     try {
-      const r = await call("modlist", { g: { ...g, order: undefined }, s });
+      // core/modlist list() reads only s.mods; the whole scan is far larger.
+      const r = await call("modlist", {
+        g: { ...g, order: undefined },
+        s: { mods: s?.mods || [] },
+      });
       info = { ...r, dir: g.dir, scanTime: s?.time };
     } catch (e) {
       info = {
@@ -23,12 +30,18 @@ const ModLists = (() => {
         dir: g.dir,
         scanTime: s?.time,
       };
-    } finally {
-      loading = false;
     }
     if ([5, 12, 15].includes(page)) render();
   }
-  const pathIndex = () => new Map(s.mods.map((m, i) => [m.path, i]));
+  // Path -> index in s.mods, built once per scan.
+  let indexOf = { mods: null, map: null };
+  const pathIndex = () =>
+    indexOf.mods === s.mods
+      ? indexOf.map
+      : (indexOf = {
+          mods: s.mods,
+          map: new Map(s.mods.map((m, i) => [m.path, i])),
+        }).map;
   // The mods a test chooses from: the list as it was before the test started, so
   // turned-off mods stay on screen and can come back.
   function universe() {
@@ -38,17 +51,42 @@ const ModLists = (() => {
     if (!fresh()) return [];
     return [...new Set(info.mods.filter((i) => i != null))];
   }
-  // Kept mods and everything they need stay on. A mod that needs a turned-off mod
-  // goes off with it.
+  // Installed mods that are not in that list. They start off and can be switched
+  // on for a test.
+  function extras(list) {
+    const inList = new Set(list);
+    return s.mods
+      .map((m, i) => i)
+      .filter((i) => !inList.has(i) && !s.mods[i].missing && s.mods[i].path);
+  }
+  // What a mod needs: from the scan, plus what it needed when the test started.
+  // A rescan with the mod switched off may no longer resolve its requirements.
+  function needs(i) {
+    const at = pathIndex(),
+      saved = st().testing?.deps?.[s.mods[i].path] || [];
+    return [
+      ...new Set([
+        ...(s.mods[i].needs || []),
+        ...saved.map((y) => at.get(y)).filter((j) => j != null),
+      ]),
+    ];
+  }
+  // Kept mods, built-in content (RimWorld Core and DLCs) and everything they need
+  // stay on. A mod that needs a turned-off mod goes off with it.
   function plan() {
     const x = st(),
-      all = universe(),
+      list = universe(),
+      extra = list.length ? extras(list) : [],
+      all = [...list, ...extra],
       at = pathIndex(),
+      added = new Set((x.add || []).map((y) => at.get(y))),
       keep = new Set(x.keep.map((y) => at.get(y)).filter((i) => i != null));
-    for (const i of keep) for (const j of s.mods[i].needs || []) keep.add(j);
+    for (const i of list) if (s.mods[i].builtin) keep.add(i);
+    for (const i of keep) for (const j of needs(i)) keep.add(j);
     const off = new Set(
       x.off.map((y) => at.get(y)).filter((i) => i != null && !keep.has(i)),
     );
+    for (const i of extra) if (!added.has(i) && !keep.has(i)) off.add(i);
     const chosen = new Set(off),
       because = new Map();
     let changed = true;
@@ -56,7 +94,7 @@ const ModLists = (() => {
       changed = false;
       for (const i of all)
         if (!off.has(i) && !keep.has(i))
-          for (const j of s.mods[i].needs || [])
+          for (const j of needs(i))
             if (off.has(j)) {
               off.add(i);
               because.set(i, j);
@@ -64,14 +102,21 @@ const ModLists = (() => {
               break;
             }
     }
+    const inList = new Set(list),
+      on = all.filter((i) => !off.has(i));
     return {
       all,
+      list,
+      extra: new Set(extra),
       keep,
       off,
       chosen,
       because,
-      on: all.filter((i) => !off.has(i)),
-      candidates: all.filter((i) => !keep.has(i)),
+      on,
+      // Mods of the list that are off, and installed mods switched on for the test.
+      offCount: list.filter((i) => off.has(i)).length,
+      addCount: on.filter((i) => !inList.has(i)).length,
+      candidates: list.filter((i) => !keep.has(i)),
     };
   }
   const can = () => {
@@ -165,11 +210,15 @@ const ModLists = (() => {
       );
     const forced = [...pl.off].filter((i) => !pl.chosen.has(i));
     const item = (i) => {
-      const reason = pl.keep.has(i)
-        ? " · kept on"
-        : pl.because.has(i)
-          ? " · off because it needs " + s.mods[pl.because.get(i)].name
-          : "";
+      const reason = s.mods[i].builtin
+        ? " · built in, always on"
+        : pl.keep.has(i)
+          ? " · kept on"
+          : pl.because.has(i)
+            ? " · off because it needs " + s.mods[pl.because.get(i)].name
+            : pl.extra.has(i)
+              ? " · not in your list"
+              : "";
       return (
         `<label><input type="checkbox" data-ml-on="${i}" ${pl.off.has(i) ? "" : "checked"} ${pl.keep.has(i) || pl.because.has(i) ? "disabled" : ""}> ` +
         esc(s.mods[i].name) +
@@ -189,11 +238,17 @@ const ModLists = (() => {
         row(btn("All on", "ml-allon"), btn("All off", "ml-alloff")) +
         row(
           "<b>" + pl.on.length + " on</b>",
-          pl.off.size + " off",
+          pl.offCount + " off",
+          pl.addCount
+            ? pl.addCount + " switched on from outside your list"
+            : "",
           forced.length
             ? forced.length + " off because they need a mod that's off"
             : "",
           pl.keep.size ? pl.keep.size + " kept on" : "",
+          pl.extra.size
+            ? pl.extra.size + " installed mods not in your list"
+            : "",
         ) +
         '<div class="trial-list ml-list">' +
         pl.all.map(item).join("") +
@@ -244,7 +299,11 @@ const ModLists = (() => {
                   tr([
                     esc(date(x.time)),
                     esc(x.label) +
-                      (x.kind === "auto" ? " <small>auto</small>" : ""),
+                      (x.kind === "auto"
+                        ? " <small>auto</small>"
+                        : x.kind === "test"
+                          ? " <small>before test</small>"
+                          : ""),
                     x.count ?? "—",
                     esc(cmp(x)),
                     row(
@@ -282,11 +341,12 @@ const ModLists = (() => {
   // Write `ids` (indexes into s.mods, in load order). Returns the core result.
   async function write(ids, label, opts = {}) {
     if (!fresh()) await refresh();
-    if (!info.writable) throw Error(info.reason || "Can't change this list.");
+    if (!info?.writable) throw Error(info?.reason || "Can't change this list.");
+    // The hash of the list as last read, so a launcher change in between is caught.
     const r = await job("modlist-apply", {
       g: { ...g, order: undefined },
-      s,
-      path: { ids, base: opts.base, label },
+      s: { mods: s.mods },
+      path: { ids, base: opts.base ?? info.sha, label, test: !!opts.test },
     });
     info.dirty = true;
     return r;
@@ -303,37 +363,64 @@ const ModLists = (() => {
     render();
     if (top != null && $(".ml-list")) $(".ml-list").scrollTop = top;
   }
-  async function applyPlan(x) {
+  // Write the plan and start (or continue) a test. Returns the plan written, taken
+  // before the rescan, so counts and the halving search follow the real list.
+  async function applyPlan(x, before) {
+    if (!fresh()) await refresh();
     const p = plan(),
       path = (j) => s.mods[j].path;
-    if (!p.off.size && !x.testing)
+    if (!p.list.length)
+      throw Error("The mod list isn't loaded yet. Try again in a moment.");
+    if (!p.offCount && !p.addCount && !x.testing)
       throw Error("Turn at least one mod off first.");
-    const order = x.testing?.order || p.all.map(path);
-    const r = await write(p.on, "Before test", { base: info.sha });
+    const order = x.testing?.order || p.list.map(path);
+    // Requirements as known now, while every mod is still enabled and resolved.
+    const deps = { ...(x.testing?.deps || {}) };
+    for (const i of p.all) {
+      const n = (s.mods[i].needs || []).map(path);
+      if (n.length)
+        deps[path(i)] = [...new Set([...(deps[path(i)] || []), ...n])];
+    }
+    const r = await write(p.on, "Before test", { test: !x.testing });
     x.testing = {
       backup: x.testing?.backup || r.backup,
       order,
-      offCount: p.off.size,
+      deps,
+      offCount: p.offCount,
       time: Date.now(),
       checklist: x.testing ? x.testing.checklist : g.order,
     };
     if (g.order) g.order = undefined;
+    before?.(p);
     await persist();
     await rescan();
-    return toast(p.off.size + " mods off. Start the game and check the error.");
+    toast(
+      p.offCount +
+        " mods off" +
+        (p.addCount ? ", " + p.addCount + " switched on" : "") +
+        ". Start the game and check the error.",
+    );
+    return p;
   }
   // Turn off the first half of the suspects (everything else on) and apply.
   async function next(x) {
     const h = x.search;
     h.tested = h.suspects.slice(0, Math.ceil(h.suspects.length / 2));
     x.off = [...h.tested];
-    await applyPlan(x);
     // Mods that went off because they need a tested mod count as tested too.
-    const at = pathIndex(),
-      p = plan();
-    h.tested = h.suspects.filter((y) => p.off.has(at.get(y)));
-    await persist();
+    await applyPlan(x, (p) => {
+      const at = pathIndex();
+      h.tested = h.suspects.filter((y) => p.off.has(at.get(y)));
+    });
     render();
+  }
+  // Ending a test puts the saved Load Order checklist back and ends any search.
+  function endTest(x) {
+    if (x.testing?.checklist) g.order = x.testing.checklist;
+    x.testing = null;
+    x.search = null;
+    x.off = [];
+    x.add = [];
   }
   async function act(a, i) {
     const x = st();
@@ -365,7 +452,10 @@ const ModLists = (() => {
         await persist();
         return render();
       case "allon":
-        return keepScroll(() => (x.off = []));
+        return keepScroll(() => {
+          x.off = [];
+          x.add = [];
+        });
       case "alloff":
         return keepScroll(() => (x.off = pl().candidates.map(path)));
       case "apply":
@@ -375,25 +465,22 @@ const ModLists = (() => {
         const t = x.testing;
         await job("modlist-restore", {
           g: { ...g, order: undefined },
-          s,
+          s: { mods: s.mods },
           path: { id: t.backup },
         });
-        if (t.checklist) g.order = t.checklist;
-        x.testing = null;
-        x.off = [];
+        endTest(x);
         await persist();
         await rescan();
         return toast("Your full mod list is back.");
       }
       case "end":
-        x.testing = null;
-        x.off = [];
+        endTest(x);
         await persist();
         return render();
       case "backup":
         await job("modlist-backup", {
           g: { ...g, order: undefined },
-          s,
+          s: { mods: s.mods },
           path: $("#mlLabel")?.value.trim() || "Backup",
         });
         info.dirty = true;
@@ -425,10 +512,10 @@ const ModLists = (() => {
         dlg.close();
         await job("modlist-restore", {
           g: { ...g, order: undefined },
-          s,
+          s: { mods: s.mods },
           path: { id: info.backups[i].id, base: info.sha },
         });
-        if (x.testing) x.testing = null;
+        if (x.testing) endTest(x);
         await persist();
         await rescan();
         return toast("Mod list restored.");
@@ -454,10 +541,12 @@ const ModLists = (() => {
       x = d?.modlist;
     if (!x || (t.dataset?.mlOn == null && t.dataset?.mlKeep == null)) return;
     const m = s.mods[+(t.dataset.mlOn ?? t.dataset.mlKeep)];
-    const key = t.dataset.mlOn != null ? "off" : "keep",
+    // A mod outside the list is ticked on (add); one in the list is ticked off.
+    const extra = t.dataset.mlOn != null && plan().extra.has(s.mods.indexOf(m));
+    const key = t.dataset.mlOn == null ? "keep" : extra ? "add" : "off",
       add = key === "off" ? !t.checked : t.checked;
     keepScroll(() => {
-      x[key] = x[key].filter((y) => y !== m.path);
+      x[key] = (x[key] || []).filter((y) => y !== m.path);
       if (add) x[key].push(m.path);
     });
     persist();
