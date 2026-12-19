@@ -53,6 +53,25 @@ const folders = {
   "common/script_values": "value",
   "common/scripted_modifiers": "scripted_modifier",
   "common/genes": "gene",
+  // More last-wins database folders, so cross-file conflicts in them are
+  // reported and can be patched (core/patch/objects.js) [tiger db.rs].
+  "common/character_interactions": "interaction",
+  "common/casus_belli_types": "casus_belli",
+  "common/schemes/scheme_types": "scheme",
+  "common/men_at_arms_types": "maa",
+  "common/government_types": "government",
+  "common/lifestyle_perks": "perk",
+  "common/opinion_modifiers": "opinion_modifier",
+  "common/important_actions": "important_action",
+  "common/council_tasks": "council_task",
+  "common/court_positions/types": "court_position",
+  "common/nicknames": "nickname",
+  "common/holdings": "holding",
+  "common/factions": "faction",
+  "common/dynasty_legacies": "legacy",
+  "common/story_cycles": "story",
+  "common/vassal_contracts": "vassal_contract",
+  "common/game_rules": "game_rule",
 };
 const refTypes = new Map(
   Object.entries({
@@ -573,4 +592,4 @@ function analyze({
     );
   }
 }
-module.exports = { definitions, analyze, rules };
+module.exports = { definitions, analyze, rules, folders, syntax };
