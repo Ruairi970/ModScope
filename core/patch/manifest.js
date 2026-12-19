@@ -85,7 +85,8 @@ function status(dir, s) {
   };
 }
 // Delete only what ModScope wrote, and only if nothing was changed by hand.
-function remove(dir) {
+function remove(dir, g) {
+  require("./util").removable(dir, g);
   dir = fs.realpathSync(dir);
   let m = read(dir),
     diff = differences(dir, m);

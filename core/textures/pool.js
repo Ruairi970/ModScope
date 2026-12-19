@@ -24,7 +24,12 @@ function pool(
   for (let i = 0; i < size; i++) {
     let w = new Worker(p.join(__dirname, "task.js"), { workerData: options });
     w.idle = true;
-    w.on("message", ({ id, result, error }) => {
+    w.on("message", ({ id, result, error, child, live }) => {
+      // A texconv started by this thread: pass it on to the job's parent.
+      if (child) {
+        require("worker_threads").parentPort?.postMessage({ child, live });
+        return;
+      }
       let cb = waiting.get(id);
       waiting.delete(id);
       w.idle = true;

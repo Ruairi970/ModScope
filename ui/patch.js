@@ -40,6 +40,18 @@ const Patch = (() => {
       xcom: "Copy the folder into your XCOM 2 Mods folder and enable it in the launcher. Start the game once, then press Check patches here to confirm each value was applied.",
     }[r.game];
   }
+  // Choices name their providers by mod id (often a Workshop number): show names.
+  let names = { mods: null, map: null };
+  const modName = (id) => {
+    if (names.mods !== s.mods) {
+      names = { mods: s.mods, map: new Map() };
+      for (const m of s.mods)
+        for (const k of [m.id, m.workshop].filter(Boolean))
+          if (!names.map.has(String(k))) names.map.set(String(k), m.name);
+    }
+    return names.map.get(String(id)) || id;
+  };
+  const who = (o) => o.mods.map(modName).join(", ");
   function choiceRow(op, c) {
     const cur = st().choices[op.id]?.[c.key] ?? "";
     const opts = [["", "Choose…"]];
@@ -48,7 +60,7 @@ const Patch = (() => {
         o.mods[0],
         (o.text == null ? "Remove it" : "Use") +
           " • " +
-          o.mods.join(", ") +
+          who(o) +
           (o.current ? " (game uses this now)" : ""),
       ]);
     if (c.base != null) opts.push(["base", "Keep the game's version"]);
@@ -71,7 +83,7 @@ const Patch = (() => {
         .map(
           (o) =>
             "<details><summary>" +
-            esc(o.mods.join(", ")) +
+            esc(who(o)) +
             "</summary>" +
             pre(o.text ?? "(removed)") +
             "</details>",
@@ -169,7 +181,7 @@ const Patch = (() => {
       r.checks
         .map(
           (c) =>
-            `<li class="${c.ok ? "good" : "High"}">${esc((c.ok ? "Passed: " : "Failed: ") + c.name + ". " + c.detail)}</li>`,
+            `<li class="${c.ok ? "good" : c.skipped ? "Moderate" : "High"}">${esc((c.ok ? "Passed: " : c.skipped ? "Not checked: " : "Failed: ") + c.name + ". " + c.detail)}</li>`,
         )
         .join("") +
       "</ul>";

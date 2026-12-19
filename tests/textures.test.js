@@ -965,3 +965,69 @@ test("settings trial changes only the chosen values and can restore", () => {
   assert.equal(fs.readFileSync(f, "utf8"), SETTINGS);
   assert.equal(trial.backups(data).length, 2, "restoring backs up first");
 });
+
+test("a build stopped mid-swap keeps the previous build; removal stays in its lane", async () => {
+  let t = library(),
+    s = await scan(t.g, t.db),
+    dest = j(t.root, "out");
+  fs.mkdirSync(dest);
+  let r = await lean.build(
+    s,
+    t.g,
+    { parent: dest, settings: SAFE, register: true },
+    () => {},
+    { threads: 0 },
+  );
+  const live = r.dir,
+    before = tree(live);
+  // Stopped after the old build was moved aside and before the new one took its
+  // place: the old build comes back under its own name.
+  let old = j(dest, ".ModScope-Lean-Textures.old-abcd"),
+    staged = j(dest, builder.STAGING + "beef");
+  fs.renameSync(live, old);
+  fs.mkdirSync(staged);
+  fs.writeFileSync(j(staged, builder.MARK), "x");
+  let x = lean.cleanup(dest);
+  assert.deepEqual([...x], [staged]);
+  assert.equal(x.restored, live);
+  assert.deepEqual(tree(live), before);
+  assert.deepEqual(fs.readdirSync(dest), ["ModScope-Lean-Textures"]);
+  // Stopped after the swap, before the mark was cleared: the mark goes, the
+  // build stays current.
+  fs.writeFileSync(j(live, builder.MARK), "x");
+  assert.equal(lean.status(s, [live])[0].state, "Current");
+  lean.cleanup(dest);
+  assert.ok(!fs.existsSync(j(live, builder.MARK)));
+  // A rebuild for a newer game version updates the registered .mod.
+  let launcher = j(t.user, "mod", "ModScope-Lean-Textures.mod");
+  assert.doesNotMatch(fs.readFileSync(launcher, "utf8"), /1\.20/);
+  let r2 = await lean.build(
+    { ...s, version: "1.20.0" },
+    t.g,
+    { parent: dest, settings: SAFE },
+    () => {},
+    { threads: 0 },
+  );
+  assert.equal(r2.ok, true);
+  assert.match(
+    fs.readFileSync(launcher, "utf8"),
+    /supported_version="1\.20\.\*"/,
+  );
+  // A lean mod inside a Steam library is never removed by ModScope.
+  let shared = j(t.lib, "workshop/content/1158310/999/ModScope-Lean-Textures");
+  fs.cpSync(live, shared, { recursive: true });
+  assert.throws(() => lean.remove(shared), /inside a Steam library/);
+  assert.ok(fs.existsSync(j(shared, "modscope-lean.json")));
+  // The launcher entry must be <user>/mod/ModScope-Lean-Textures.mod.
+  let m = manifest.read(live),
+    other = j(t.root, "notes.txt");
+  fs.writeFileSync(other, "keep");
+  m.launcher = {
+    file: other,
+    sha: require("../core/patch/util").hashFile(other),
+  };
+  manifest.write(live, m);
+  let gone = lean.remove(live);
+  assert.ok(fs.existsSync(other), "a foreign launcher path is never deleted");
+  assert.ok(gone.kept.some((k) => k.startsWith(other)));
+});

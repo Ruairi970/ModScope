@@ -23,7 +23,8 @@ async function rescan(s, g, db, built, progress = () => {}) {
     return [
       {
         name: "Rescan with patch",
-        ok: true,
+        // Not a pass: the patch is kept, but reported as not rescanned.
+        ok: false,
         skipped: true,
         detail: "Skipped: some enabled mods have no known position.",
       },

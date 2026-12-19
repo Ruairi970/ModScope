@@ -33,27 +33,44 @@ function descriptor(version, path) {
 }
 // Leftovers of a cancelled or interrupted build in `parent`. Only folders that
 // carry ModScope's staging mark, or an old build with its manifest, are touched.
+// A build stopped mid-swap leaves the previous build under its .old- name with no
+// live folder: it is put back, not deleted.
 function cleanup(parent) {
-  let removed = [];
+  let removed = [],
+    restored = null;
   let names;
   try {
     names = fs.readdirSync(parent);
   } catch {
     return removed;
   }
+  let out = p.join(parent, FOLDER);
   for (let name of names) {
     let dir = p.join(parent, name);
     if (name.startsWith(STAGING) && fs.existsSync(p.join(dir, MARK))) {
       fs.rmSync(dir, { recursive: true, force: true });
       removed.push(dir);
-    } else if (
-      name.startsWith(OLD) &&
-      fs.existsSync(p.join(dir, manifest.NAME))
-    ) {
-      let r = manifest.remove(dir, { launcher: false });
-      if (!r.kept.length) removed.push(dir);
     }
   }
+  // A swap that finished but was stopped before its mark was cleared.
+  if (
+    fs.existsSync(p.join(out, MARK)) &&
+    fs.existsSync(p.join(out, manifest.NAME))
+  )
+    fs.rmSync(p.join(out, MARK), { force: true });
+  for (let name of names) {
+    let dir = p.join(parent, name);
+    if (!name.startsWith(OLD) || !fs.existsSync(p.join(dir, manifest.NAME)))
+      continue;
+    if (!fs.existsSync(out)) {
+      fs.renameSync(dir, out);
+      restored = out;
+      continue;
+    }
+    let r = manifest.remove(dir, { launcher: false });
+    if (!r.kept.length) removed.push(dir);
+  }
+  if (restored) removed.restored = restored;
   return removed;
 }
 const key = (x) => [x.op, x.strip, x.target || ""].join(":");
@@ -248,8 +265,13 @@ async function build(
       launcher: old?.launcher || null,
       files,
     };
+    // A rebuild for a newer game version updates the registered .mod too.
+    let relaunch = !!(
+      old?.launcher && shortVersion(old.gameVersion) !== shortVersion(s.version)
+    );
     manifest.write(staging, m);
-    fs.unlinkSync(p.join(staging, MARK));
+    // The staging mark stays until the swap is done, so a cancel at any point
+    // leaves a folder cleanup() recognises.
     let diff = manifest.differences(staging, m);
     if (diff.length)
       throw Error(
@@ -275,11 +297,18 @@ async function build(
       fs.renameSync(staging, out);
       swapped = true;
     } catch (e) {
-      fs.writeFileSync(p.join(staging, MARK), "Interrupted build.\n");
       if (retired) fs.renameSync(retired, out);
       throw e;
     }
+    fs.rmSync(p.join(out, MARK), { force: true });
     if (retired) manifest.remove(retired, { launcher: false });
+    if (relaunch) {
+      try {
+        register(out, s, m.launcher.file);
+      } catch (e) {
+        notes.push("The launcher .mod was not updated: " + e.message);
+      }
+    }
     let textures = files.filter((f) => f.op !== "descriptor");
     return {
       ok: true,
@@ -304,10 +333,10 @@ async function build(
 }
 // Write <user mod folder>/ModScope-Lean-Textures.mod so Irony and the Paradox
 // launcher list the mod. Only on the user's confirmation; recorded for removal.
-function register(dir, s) {
+function register(dir, s, existing) {
   dir = fs.realpathSync(dir);
   let m = manifest.read(dir);
-  let user = s?.userDir?.path;
+  let user = s?.userDir?.path || (existing && p.dirname(p.dirname(existing)));
   if (!user)
     throw Error("The game's user folder was not found. Set it in Settings.");
   let mods = p.join(user, "mod");

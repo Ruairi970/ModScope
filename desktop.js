@@ -160,6 +160,7 @@ else
         case "measure-delete":
           return require("./core/textures/measure").drop(data, String(arg));
         case "cancel":
+          stopChildren();
           return active?.terminate();
         default:
           if (active) throw Error("A job is running.");
@@ -178,6 +179,7 @@ else
             function end(err, value) {
               if (active !== w) return;
               active = null;
+              stopChildren();
               fs.appendFile(
                 p.join(data, "activity.jsonl"),
                 JSON.stringify({ time: new Date(), op, error: err?.message }) +
@@ -188,7 +190,10 @@ else
               else resolve(value);
             }
             w.on("message", (x) => {
-              if (x.progress) {
+              if (x.child) {
+                if (x.live) children.add(x.child);
+                else children.delete(x.child);
+              } else if (x.progress) {
                 if (!win.isDestroyed())
                   win.webContents.send("progress", x.progress);
               } else end(x.error ? Error(x.error) : null, x.result);
@@ -247,8 +252,18 @@ function measureStart(data, { label, mode, g }) {
     shell.openExternal("steam://rungameid/" + g.id);
   return session.live();
 }
+// texconv processes started by the running job (core/textures/encode.js).
+const children = new Set();
+function stopChildren() {
+  for (let pid of children)
+    try {
+      process.kill(pid);
+    } catch {}
+  children.clear();
+}
 app.on("window-all-closed", () => {
   measuring?.proc.kill();
+  stopChildren();
   active?.terminate();
   app.quit();
 });
