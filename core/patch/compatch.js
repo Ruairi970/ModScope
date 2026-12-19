@@ -34,14 +34,20 @@ function initials(name) {
         .toLowerCase()
     : "";
 }
-function names(p, a) {
+// parents: mods A itself requires. Words A shares with its parents (an
+// "AGOT ..." submod's "agot") name the parent, not A, so siblings such as
+// "AGOT Submod A" and "AGOT Submod B" do not name each other.
+function names(p, a, parents = []) {
   let own = new Set(words(p.name)),
     tokens = String(p.name || "")
       .toLowerCase()
       .split(/[^a-z0-9]+/);
   let ini = initials(a.name);
   if (ini.length >= 3 && tokens.includes(ini)) return true;
-  let theirs = words(a.name);
+  let inherited = new Set(
+    parents.flatMap((x) => [...words(x?.name), initials(x?.name)]),
+  );
+  let theirs = words(a.name).filter((w) => !inherited.has(w));
   // Every distinctive word of a short name, or two of a long one.
   let hit = theirs.filter((w) => own.has(w)).length;
   return theirs.length > 0 && hit >= Math.min(2, theirs.length);
@@ -56,7 +62,14 @@ function basis(mods, pi, ai) {
       strength: "Strong",
       why: P.name + " lists " + A.name + " as a requirement",
     };
-  if (COMPAT.test(P.name || "") && names(P, A))
+  if (
+    COMPAT.test(P.name || "") &&
+    names(
+      P,
+      A,
+      (A.needs || []).map((i) => mods[i]),
+    )
+  )
     return {
       strength: "Moderate",
       why: P.name + " is named as a compatibility patch for " + A.name,

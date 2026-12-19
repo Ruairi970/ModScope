@@ -92,6 +92,89 @@ const Patch = (() => {
       "</div>"
     );
   }
+  // What each mod changed, what the patch keeps and why the tier: from the
+  // plan's per-entry explanation (core/patch/plan.js explain()).
+  const STATES = {
+    merged: "Merged field by field",
+    single: "One mod's change",
+    conflict: "Your choice",
+    removal: "Your choice (a mod removed it)",
+    union: "Hooks combined",
+  };
+  function explainView(op) {
+    const list = op.explain || [];
+    if (!list.length) return "";
+    const why =
+      op.tier === "Safe"
+        ? "Safe: every change each mod made, compared with the common original, is kept, and the build checks it again from the files."
+        : op.counts?.open
+          ? "Assisted: two mods changed the same thing differently, or one removed it, so you choose."
+          : "Assisted: " +
+            (op.warnings[0] || "a change needs your confirmation.");
+    return (
+      "<details><summary>What each mod changed (" +
+      list.length +
+      (list.length >= 40 ? "+" : "") +
+      ")</summary>" +
+      '<p class="muted">' +
+      esc(why) +
+      "</p>" +
+      list
+        .map(
+          (e) =>
+            '<div class="panel"><b>' +
+            esc(e.key) +
+            "</b> • " +
+            esc(STATES[e.state] || e.state) +
+            (e.changes.length
+              ? "<ul>" +
+                e.changes
+                  .map(
+                    (c) =>
+                      "<li>" +
+                      esc(
+                        c.kind +
+                          " " +
+                          c.path +
+                          " (" +
+                          c.mods.map(modName).join(", ") +
+                          ")",
+                      ) +
+                      "</li>",
+                  )
+                  .join("") +
+                "</ul>"
+              : "") +
+            (e.mods.length
+              ? "<ul>" +
+                e.mods
+                  .map(
+                    (m) =>
+                      "<li>" +
+                      esc(
+                        m.mods.map(modName).join(", ") +
+                          ": " +
+                          (m.what.join("; ") || "same as the original"),
+                      ) +
+                      "</li>",
+                  )
+                  .join("") +
+                "</ul>"
+              : "") +
+            (e.why
+              ? '<p class="muted">Not merged: ' + esc(e.why) + "</p>"
+              : "") +
+            (e.diff
+              ? "<details><summary>Diff: game now → patch</summary>" +
+                pre(e.diff) +
+                "</details>"
+              : "") +
+            "</div>",
+        )
+        .join("") +
+      "</details>"
+    );
+  }
   function opView(op, i) {
     const on = st().selected.includes(op.id),
       [label, cls] = tiers[op.tier];
@@ -113,6 +196,9 @@ const Patch = (() => {
             " entries, " +
             op.counts.combined +
             " combined from one mod" +
+            (op.counts.merged
+              ? ", " + op.counts.merged + " merged field by field"
+              : "") +
             (op.counts.open
               ? ", " + op.counts.open + " need your choice"
               : "") +
@@ -124,6 +210,7 @@ const Patch = (() => {
         op.warnings
           .map((w) => '<p class="Moderate">' + esc(w) + "</p>")
           .join("") +
+        explainView(op) +
         (op.choices.length
           ? op.choices.map((c) => choiceRow(op, c)).join("")
           : ""),
@@ -224,6 +311,23 @@ const Patch = (() => {
           row(btn("Turn on Patch Builder", "patch-enable", "", "primary")),
       );
     const p = st().plan;
+    const tiger =
+      supported === "ck3"
+        ? row(
+            '<span class="grow">' +
+              esc(
+                st().tiger
+                  ? "ck3-tiger checks each build: " + st().tiger
+                  : "Optional: point ModScope at your ck3-tiger executable (github.com/amtep/tiger, v1.19.0 for CK3 1.19) to validate each build in your playset's context. ModScope never downloads it.",
+              ) +
+              "</span>",
+            btn(
+              st().tiger ? "Change ck3-tiger" : "Choose ck3-tiger",
+              "patch-tiger",
+            ),
+            st().tiger ? btn("Stop using it", "patch-tiger-clear") : "",
+          )
+        : "";
     const head = panel(
       "Patch Builder",
       intro +
@@ -231,15 +335,37 @@ const Patch = (() => {
           btn(p ? "Plan again" : "Plan a patch", "patch-plan", "", "primary"),
           p ? btn("Build patch", "patch-build") : "",
           btn("Check patches", "patch-status"),
-        ),
+        ) +
+        tiger,
     );
     if (!p) return head + statusView() + resultView();
     const stale =
       p.time !== s.time
         ? '<p class="Moderate">This plan is from an older scan. Plan again.</p>'
         : "";
+    // Object-level operations can number in the hundreds: one group per folder.
+    const groups = new Map();
+    p.ops.forEach((op, i) => {
+      const k = op.kind === "ck3.object" ? op.meta.root : "";
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(opView(op, i));
+    });
     const ops = p.ops.length
-      ? p.ops.map(opView).join("")
+      ? [...groups]
+          .map(([k, list]) =>
+            k
+              ? "<details" +
+                (list.length <= 8 ? " open" : "") +
+                "><summary>Objects in " +
+                esc(k) +
+                " (" +
+                list.length +
+                ")</summary>" +
+                list.join("") +
+                "</details>"
+              : list.join(""),
+          )
+          .join("")
       : panel(
           "Nothing to patch",
           "<p>No conflicts in this scan can be combined into a patch.</p>",
@@ -277,7 +403,36 @@ const Patch = (() => {
             .join(""),
         )
       : "";
-    return head + resultView() + statusView() + stale + ops + load + report;
+    const objs = p.objects?.length
+      ? panel(
+          "Who wins each object (" + p.objects.length + ")",
+          "<p>Objects that several mods define in different files. The game does not combine them: the rule for the folder decides, by file name order across the game and every mod, not by playset order alone.</p>" +
+            "<details><summary>Show the definition the game uses for each</summary><ul>" +
+            p.objects
+              .slice(0, 400)
+              .map(
+                (x) =>
+                  "<li>" +
+                  esc(
+                    x.type +
+                      " " +
+                      x.key +
+                      " • " +
+                      x.rule +
+                      " • game uses " +
+                      (x.winner || "all copies") +
+                      (x.patch ? " • patch: " + x.patch : "") +
+                      (x.note ? " • " + x.note : ""),
+                  ) +
+                  "</li>",
+              )
+              .join("") +
+            "</ul></details>",
+        )
+      : "";
+    return (
+      head + resultView() + statusView() + stale + ops + objs + load + report
+    );
   }
   // The plan and status read the mod list and the Files and Definitions findings,
   // not the whole scan. A build keeps the whole scan: its check compares findings.
@@ -304,6 +459,18 @@ const Patch = (() => {
       return toast(
         x.plan.ops.length + " operations planned. No files were changed.",
       );
+    }
+    if (a === "tiger") {
+      const path = await file();
+      if (!path) return;
+      x.tiger = path;
+      await persist();
+      return render();
+    }
+    if (a === "tiger-clear") {
+      delete x.tiger;
+      await persist();
+      return render();
     }
     if (a === "toggle") {
       const id = x.plan.ops[i].id;
@@ -332,6 +499,7 @@ const Patch = (() => {
           inputs: Object.fromEntries(
             x.plan.ops.map((o) => [o.id, o.inputs.map((y) => y.h)]),
           ),
+          ...(x.tiger && { tiger: x.tiger }),
         },
       });
       if (x.result.ok)

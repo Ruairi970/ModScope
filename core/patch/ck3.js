@@ -8,57 +8,27 @@ const fs = require("fs"),
 const { script } = require("../formats");
 const { read, lower } = require("../discovery");
 const { merge } = require("./merge");
+const { tree } = require("./deep");
 const { replaces } = require("./ck3rules");
+const { readText } = require("./encoding");
 
-const TOKEN =
-  /#[^\n]*|"(?:\\.|[^"\\])*"|[{}]|[!?<>]?=|[<>]|[^\s#{}"=<>!?]+|[!?]/g;
-// Split script text into statements with exact source spans. Throws on any
-// shape the merge cannot represent: keyless values, stray braces, duplicates.
+// Split script text into statements with exact source spans (deep.js tree, so
+// tagged values such as `color = rgb { 1 2 3 }` read as one value). Throws on
+// any shape the merge cannot represent: keyless values, stray braces.
 function statements(text, from = 0, to = text.length) {
-  let toks = [];
-  TOKEN.lastIndex = from;
-  for (let m; (m = TOKEN.exec(text)) && m.index < to;) {
-    if (m[0][0] !== "#") toks.push([m[0], m.index, m.index + m[0].length]);
-    if (toks.length > 400000) throw Error("Script token limit");
-  }
-  let out = [],
-    i = 0;
-  while (i < toks.length) {
-    let [k, start] = toks[i++];
-    if (!/^[!?<>]?=$|^[<>]$/.test(toks[i]?.[0] || ""))
-      throw Error("Value without a key near offset " + start);
-    if (k === "{" || k === "}")
-      throw Error("Unexpected brace near offset " + start);
-    let op = toks[i++][0],
-      v = toks[i++];
-    if (!v || v[0] === "}") throw Error("Missing value for " + k);
-    let block = v[0] === "{",
-      end = v[2],
-      norm = [k, op];
-    if (block) {
-      let depth = 1;
-      norm.push("{");
-      while (depth && i < toks.length) {
-        let t = toks[i++];
-        norm.push(t[0]);
-        if (t[0] === "{") depth++;
-        if (t[0] === "}") depth--;
-        end = t[2];
-        if (depth > 100) throw Error("Nesting limit");
-      }
-      if (depth) throw Error("Unclosed block for " + k);
-    } else norm.push(v[0]);
-    out.push({
-      key: k.replace(/^"|"$/g, ""),
-      op,
-      start,
-      end,
-      block,
-      inner: block ? [v[2], end - 1] : null,
-      norm: norm.join(" "),
-    });
-  }
-  return out;
+  return tree(text, from, to).map((x) => {
+    if (x.key == null)
+      throw Error("Value without a key near offset " + x.start);
+    return {
+      key: x.key,
+      op: x.op,
+      start: x.start,
+      end: x.end,
+      block: x.block && !x.tagged,
+      inner: x.block && !x.tagged ? x.inner : null,
+      norm: x.norm,
+    };
+  });
 }
 function unique(list, file) {
   let map = new Map();
@@ -152,7 +122,9 @@ function render(kind, rows, meta = {}) {
       rest = rows.filter((x) => !x.key.startsWith("@"));
     body = [...at, ...rest].map((x) => x.value.text).join("\n\n");
   }
-  return (meta.bom ? "\uFEFF" : "") + head + "\n" + body + "\n";
+  // Always UTF-8 with a BOM: every CK3 script reader accepts it, and history
+  // files without one are read as Windows-1252 (encoding.js).
+  return "\uFEFF" + head + "\n" + body + "\n";
 }
 const SCRIPT = /^(common|events|history)\/.+\.txt$/,
   LOC = /^localization\/.+\.yml$/;
@@ -190,9 +162,10 @@ function candidate(f, s) {
   if (base && !fs.existsSync(base)) base = null;
   return { path, rows, base };
 }
+// Read a provider's copy as the game does (UTF-8, or Windows-1252 for history
+// files without a BOM; see encoding.js).
 function load(file, path) {
-  let raw = fs.readFileSync(file, "utf8");
-  if (raw.length > 4194304) throw Error("File too large to merge: " + file);
-  return { bom: BOM.test(raw), ...entries(path, raw, file) };
+  let { text, bom, encoding } = readText(file, path);
+  return { bom, encoding, ...entries(path, text, file) };
 }
 module.exports = { statements, entries, render, candidate, load, SCRIPT, LOC };

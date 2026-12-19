@@ -301,7 +301,14 @@ test("an exact duplicate file can be hidden, Assisted and checked", async () => 
   assert.ok(r.checks.some((c) => c.name === "Patch wins its files" && c.ok));
   assert.ok(r.checks.some((c) => c.name === "Load-neutral" && c.ok));
   let text = fs.readFileSync(j(r.dir, dup), "utf8");
-  assert.ok(text.split("\n").every((l) => !l || l.startsWith("#")));
+  // UTF-8 with a BOM, comments only.
+  assert.ok(text.startsWith("\uFEFF"));
+  assert.ok(
+    text
+      .slice(1)
+      .split("\n")
+      .every((l) => !l || l.startsWith("#")),
+  );
   // If the surviving copy changes, the check catches it.
   t.put(
     j(t.content, "2", "common/traits/kingdom2_traits.txt"),

@@ -12,7 +12,11 @@ const ck3 = require("./ck3"),
   xcom = require("./xcom");
 const { script, ini } = require("../formats");
 const loadtime = require("./loadtime"),
-  onaction = require("./onaction");
+  onaction = require("./onaction"),
+  objects = require("./objects"),
+  deep = require("./deep"),
+  validate = require("./validate"),
+  { compareLoad } = require("./ck3rules");
 
 const TITLE = "ModScope Compatibility Patch";
 const FOLDER = {
@@ -58,15 +62,32 @@ function emit(game, chosen, s, g) {
     names.join(", ") +
     ". Load it after all of them. Delete it to undo.";
   if (game === "ck3") {
-    for (let { op, rows } of chosen)
+    // Object definitions share one file per folder, named to load last.
+    let groups = new Map();
+    for (let c of chosen.filter((c) => c.op.kind === "ck3.object")) {
+      if (!groups.has(c.op.out)) groups.set(c.op.out, []);
+      groups.get(c.op.out).push(c);
+    }
+    for (let [out, list] of groups)
+      put(
+        out,
+        objects.render(list, [
+          ...new Set(list.flatMap((c) => c.op.inputs.map((x) => x.name))),
+        ]),
+      );
+    for (let { op, rows } of chosen.filter((c) => c.op.kind !== "ck3.object"))
       put(
         op.out,
         op.kind === "ck3.hide"
           ? loadtime.hideText(op)
-          : ck3.render(op.kind.slice(4), rows, {
-              ...op.meta,
-              sources: op.inputs.map((x) => x.name),
-            }),
+          : ck3.render(
+              op.kind === "ck3.locreplace" ? "loc" : op.kind.slice(4),
+              rows,
+              {
+                ...op.meta,
+                sources: op.inputs.map((x) => x.name),
+              },
+            ),
       );
     let v = String(s.version || "").match(/^\d+\.\d+/)?.[0];
     let desc = (path) =>
@@ -142,8 +163,10 @@ function check(game, chosen, dir, s) {
     let file = p.join(dir, ...op.out.split("/"));
     try {
       let text = fs.readFileSync(file, "utf8");
-      if (game === "ck3" && op.kind === "ck3.hide") {
-        script(text);
+      if (game === "ck3" && op.kind === "ck3.object") {
+        objectCheck(op, rows, text, add);
+      } else if (game === "ck3" && op.kind === "ck3.hide") {
+        script(text.replace(/^\uFEFF/, ""));
         let left = ck3.entries(op.out, text, file).map.size;
         add(
           "Round trip • " + op.title,
@@ -165,7 +188,7 @@ function check(game, chosen, dir, s) {
                 ".",
         );
       } else if (game === "ck3") {
-        if (op.kind !== "ck3.loc") script(text.replace(/^\uFEFF/, ""));
+        if (!/^ck3\.loc/.test(op.kind)) script(text.replace(/^\uFEFF/, ""));
         let got = ck3.entries(op.out, text, file).map;
         let want = new Map(rows.map((r) => [r.key, r.value.norm]));
         let same =
@@ -178,6 +201,31 @@ function check(game, chosen, dir, s) {
             ? "Parsed back to the planned " + want.size + " entries."
             : "Parsed result differs from the plan.",
         );
+        if (op.kind === "ck3.locreplace") {
+          // Each key carries the later mod's text, re-read from its file.
+          let lost = [];
+          for (let e of op.entries) {
+            let from = e.changes[0].mods[0];
+            let src = op.inputs.find((x) => x.mod === from);
+            let v =
+              src &&
+              ck3
+                .load(
+                  src.file,
+                  op.out.replace(/[^/]+$/, "x_l_" + op.meta.lang + ".yml"),
+                )
+                .map.get(e.key);
+            if (!v || got.get(e.key)?.norm !== v.norm) lost.push(e.key);
+          }
+          add(
+            "Coverage • " + op.title,
+            !lost.length,
+            lost.length
+              ? "Not carried: " + lost.slice(0, 10).join(", ")
+              : "Every key carries the later mod's text.",
+          );
+          continue;
+        }
         // Coverage, recomputed from the source files rather than the merge.
         let base = op.base ? ck3.load(op.base.file, op.out).map : null,
           missing = [],
@@ -190,6 +238,15 @@ function check(game, chosen, dir, s) {
             if (base && base.get(k)?.norm === v.norm) continue;
             let e = op.entries.find((e) => e.key === k);
             if (open(e)) continue; // the user chose
+            if (e?.state === "merged") {
+              let lost = deep.lost(
+                e.base?.text ?? null,
+                v.text,
+                got.get(k)?.text ?? null,
+              );
+              for (let x2 of lost) missing.push(x.name + ": " + x2);
+              continue;
+            }
             if (e?.state === "union") {
               let w = got.get(k);
               if (!w || !onaction.covers(ck3.statements, w, v))
@@ -264,29 +321,107 @@ function check(game, chosen, dir, s) {
     // writes paths its inputs already ship adds no file to the load.
     let fresh = [],
       wrote = 0,
-      replaced = 0;
+      replaced = 0,
+      added = new Set();
     for (let { op } of chosen) {
+      if (op.kind === "ck3.object" || op.kind === "ck3.locreplace") {
+        added.add(op.out);
+        continue;
+      }
       let f = p.join(dir, ...op.out.split("/"));
       wrote += fs.existsSync(f) ? fs.statSync(f).size : 0;
       let w = loadtime.winner(s, op.out);
       if (!w) fresh.push(op.out);
       else replaced += fs.statSync(w.file).size;
     }
+    let objs = [...added].map((x) => {
+      let f = p.join(dir, ...x.split("/"));
+      return fs.existsSync(f) ? fs.statSync(f).size : 0;
+    });
     add(
       "Load-neutral",
       !fresh.length,
-      fresh.length
+      (fresh.length
         ? "Adds new files to the load: " + fresh.join(", ")
-        : "Replaces " +
-            chosen.length +
+        : chosen.length === added.size
+          ? "Replaces no file the game reads."
+          : "Replaces " +
+            (chosen.length - added.size) +
             " files the game already reads (" +
             Math.ceil(replaced / 1024) +
             " KB) with " +
             Math.ceil(wrote / 1024) +
-            " KB. No extra files load.",
+            " KB.") +
+        (added.size
+          ? " Adds " +
+            added.size +
+            " small object file" +
+            (added.size > 1 ? "s" : "") +
+            " (" +
+            Math.ceil(objs.reduce((a, b) => a + b, 0) / 1024) +
+            " KB) that load last in their folders."
+          : " No extra files load."),
     );
+    // Object files must still sort after every file in their folder.
+    for (let out of added) {
+      let root = out.split("/").slice(0, -1).join("/");
+      let later = objects
+        .filesIn(s, root)
+        .filter((x) => x !== out && compareLoad(x, out) >= 0);
+      add(
+        "Loads last • " + out,
+        !later.length,
+        later.length
+          ? "These files load after the patch's file: " +
+              later.slice(0, 5).join(", ")
+          : "No file in " +
+              root +
+              " from the game or an enabled mod loads after it.",
+      );
+    }
   }
   return checks;
+}
+// Round trip and coverage for one object definition, recomputed from disk.
+function objectCheck(op, rows, text, add) {
+  let got = objects.readBack(text, op.meta.defines);
+  let want = rows[0]?.value;
+  let w = got.get(op.meta.name);
+  let same = !!w && !!want && w.norm === want.norm;
+  add(
+    "Round trip • " + op.title,
+    same,
+    same
+      ? "Parsed back to the planned definition."
+      : "Parsed result differs from the plan.",
+  );
+  let e = op.entries[0];
+  if (open(e)) return; // the user chose one copy
+  let base = e.base?.text ?? null,
+    missing = [];
+  let written = w ? w.src.slice(w.start, w.end) : null;
+  for (let x of op.inputs) {
+    let mine;
+    try {
+      mine = objects.sourceText(x.file, op);
+    } catch (err) {
+      missing.push(x.name + ": " + err.message);
+      continue;
+    }
+    if (mine == null) {
+      missing.push(x.name + ": definition no longer found");
+      continue;
+    }
+    for (let path of deep.lost(base, mine, written))
+      missing.push(x.name + ": " + path);
+  }
+  add(
+    "Coverage • " + op.title,
+    !missing.length,
+    missing.length
+      ? "Lost: " + missing.slice(0, 10).join(", ")
+      : "Every change from every mod is present.",
+  );
 }
 // Marks a ModScope-Patch-* staging folder whose build has not finished.
 const MARK = "modscope-patch-building.txt";
@@ -421,6 +556,24 @@ function build(s, g, review, opts = {}) {
     });
     progress({ name: "Verifying patch", count: chosen.length });
     let checks = check(full.game, chosen, dir, s);
+    if (full.game === "ck3") {
+      let sources = new Map();
+      for (let { op } of chosen) {
+        if (!sources.has(op.out)) sources.set(op.out, new Map());
+        for (let x of [...op.inputs, ...(op.base ? [op.base] : [])])
+          sources.get(op.out).set(x.file, { file: x.file, path: op.out });
+      }
+      for (let [k, v] of sources) sources.set(k, [...v.values()]);
+      checks.push(
+        ...validate.check({
+          files: out.files,
+          launcher: out.launcher?.text,
+          version: s.version,
+          sources,
+          read: (path) => fs.readFileSync(p.join(dir, ...path.split("/"))),
+        }),
+      );
+    }
     // 4 Isolation: every source mod is exactly as it was before the build.
     let changed = [];
     for (let [d, snap] of before)
@@ -457,7 +610,18 @@ function build(s, g, review, opts = {}) {
       game: full.game,
       operations: m.operations.length,
       files: written.map((x) => x.path),
-      targets: chosen.map((c) => c.op.out),
+      targets: chosen
+        .filter(
+          (c) => c.op.kind !== "ck3.object" && c.op.kind !== "ck3.locreplace",
+        )
+        .map((c) => c.op.out),
+      objects: chosen
+        .filter((c) => c.op.kind === "ck3.object")
+        .map((c) => ({
+          type: c.op.meta.type,
+          name: c.op.meta.name,
+          out: c.op.out,
+        })),
     };
   } catch (e) {
     // Never leave a half-written patch behind. Only our own staging folder is removed.

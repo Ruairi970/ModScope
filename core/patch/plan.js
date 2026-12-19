@@ -9,6 +9,8 @@ const ck3 = require("./ck3"),
   xcom = require("./xcom");
 const compatch = require("./compatch"),
   onaction = require("./onaction"),
+  deep = require("./deep"),
+  objects = require("./objects"),
   loadtime = require("./loadtime"),
   { precedence } = require("./ck3rules");
 
@@ -61,6 +63,16 @@ function ck3Op(f, s) {
       why: d.by.why,
     }));
   const last = s.mods[loaded.at(-1).r.i].name;
+  // Without the game's copy, a parent mod that every remaining copy requires
+  // is the common original (an AGOT file that two AGOT submods both edit).
+  let parent = null;
+  if (!base)
+    parent =
+      dropped
+        .map((d) => d.row)
+        .find((r) =>
+          merging.every((x) => (s.mods[x.r.i].needs || []).includes(r.i)),
+        ) || null;
   if (merging.length < 2)
     return {
       tier: "Resolved",
@@ -71,8 +83,9 @@ function ck3Op(f, s) {
         "), so the game already uses the intended file.",
       superseded,
     };
+  let original = base || parent?.x || null;
   let entries = merge(
-    base?.map || null,
+    original?.map || null,
     merging.map((x) => ({ mod: s.mods[x.r.i].id, map: x.map })),
     { wholeFile: true },
   );
@@ -91,14 +104,41 @@ function ck3Op(f, s) {
           value: { norm: v.norm, text: v.text },
         });
     }
-  if (!needed(entries, loaded.at(-1).map))
+  // Two mods changed one definition differently: merge inside it when they
+  // changed different fields of the original (deep.js).
+  let notes = [];
+  if (loaded[0].kind === "script")
+    for (let e of entries) {
+      if (e.state !== "conflict" || !e.base) continue;
+      if (e.options.some((o) => !o.value)) continue;
+      let r = deep.merge3(
+        e.base.text,
+        merging
+          .filter((x) => x.map.has(e.key))
+          .map((x) => ({ mod: s.mods[x.r.i].id, text: x.map.get(e.key).text })),
+      );
+      if (!r.ok) {
+        e.why = r.reason;
+        continue;
+      }
+      Object.assign(e, {
+        state: "merged",
+        value: r.value,
+        changes: r.changes,
+        assisted: r.assisted,
+      });
+      notes.push(...r.notes);
+    }
+  const winnerMap = loaded.at(-1).map;
+  for (let e of entries) e.current = winnerMap.get(e.key)?.text ?? null;
+  if (!needed(entries, winnerMap))
     return {
       tier: "Resolved",
       reason:
         "The last-loaded copy (" + last + ") already contains every change.",
       ...(superseded.length && { superseded }),
     };
-  let warnings = [];
+  let warnings = [...new Set(notes)];
   // A compatch whose role is known (it superseded a copy) needs no warning.
   let roles = new Set(dropped.map((d) => d.by.i));
   let compat = merging.filter(
@@ -116,7 +156,15 @@ function ck3Op(f, s) {
     title: c.path,
     out: c.path,
     inputs: loaded.map((x) => input(s, x.r.i, x.r.file)),
-    base: base ? { file: c.base, h: sha(fs.readFileSync(c.base)) } : null,
+    base: base
+      ? { file: c.base, h: sha(fs.readFileSync(c.base)) }
+      : parent
+        ? {
+            file: parent.x.r.file,
+            h: sha(fs.readFileSync(parent.x.r.file)),
+            mod: s.mods[parent.i].id,
+          }
+        : null,
     entries,
     warnings,
     tier: entries.some(open) || warnings.length ? "Assisted" : "Safe",
@@ -127,7 +175,16 @@ function ck3Op(f, s) {
     reason:
       (base
         ? "Merged against the game's own copy of this file."
-        : "No game copy of this file, so each mod's definitions are combined.") +
+        : parent
+          ? "Merged against " +
+            s.mods[parent.i].name +
+            "'s copy, which every other copy's mod requires."
+          : "No game copy of this file, so each mod's definitions are combined.") +
+      (entries.some((e) => e.state === "merged")
+        ? " " +
+          entries.filter((e) => e.state === "merged").length +
+          " definitions that two mods changed in different fields are merged field by field."
+        : "") +
       (superseded.length
         ? " Left out, because a later mod already decided them: " +
           superseded.map((x) => x.name + " (" + x.why + ")").join("; ") +
@@ -296,6 +353,27 @@ function planFull(s, g) {
         ...op,
       });
   }
+  let objectRows = [];
+  if (game === "ck3")
+    try {
+      let taken = new Set(ops.map((o) => o.out.toLowerCase()));
+      let r = objects.plan(s, taken, input);
+      for (let op of r.ops)
+        ops.push({ id: idOf(op.kind, op.target), game, ...op, finding: null });
+      report.push(...r.report);
+      objectRows = r.rows;
+      let l = objects.locPlan(s, input);
+      for (let op of l.ops)
+        ops.push({ id: idOf(op.kind, op.target), game, ...op, finding: null });
+      objectRows.push(...l.rows);
+    } catch (e) {
+      report.push({
+        target: "Objects",
+        tier: "Report only",
+        reason: "Object-level check skipped: " + e.message,
+        ...(process.env.MODSCOPE_DEBUG && { stack: e.stack }),
+      });
+    }
   if (game === "ck3")
     try {
       let taken = new Set(ops.map((o) => o.out.toLowerCase()));
@@ -323,21 +401,78 @@ function planFull(s, g) {
     time: s.time,
     ops,
     report,
-    ...(game === "ck3" && { load: loadtime.notes(s) }),
+    ...(game === "ck3" && { load: loadtime.notes(s), objects: objectRows }),
   };
 }
 const cut = (x, n = 600) => (x && x.length > n ? x.slice(0, n) + "\n…" : x);
+// A short unified diff from what the game uses now to what the patch ships.
+function diffOf(before, after, max = 60) {
+  if (before == null && after == null) return null;
+  try {
+    let d = require("diff").createTwoFilesPatch(
+      "game uses now",
+      "patch ships",
+      (before ?? "") + "\n",
+      (after ?? "") + "\n",
+      "",
+      "",
+      { context: 2 },
+    );
+    let lines = d.split("\n").slice(2);
+    return lines.length > max
+      ? lines.slice(0, max).join("\n") +
+          "\n… (" +
+          (lines.length - max) +
+          " more lines)"
+      : lines.join("\n");
+  } catch {
+    return null;
+  }
+}
+// What each mod changed, what the patch keeps and why: for the review screen.
+function explain(op) {
+  if (!op.game || op.game !== "ck3" || op.kind === "ck3.hide") return [];
+  return op.entries
+    .filter((e) => e.state !== "unchanged" && e.state !== "same")
+    .slice(0, 40)
+    .map((e) => ({
+      key: e.key,
+      state: e.state,
+      changes: (e.changes || [])
+        .slice(0, 20)
+        .map((c) => ({ path: c.path, kind: c.kind, mods: c.mods })),
+      mods: open(e)
+        ? e.options.map((o) => ({
+            mods: o.mods,
+            what: o.value
+              ? deep.describe(e.base?.text ?? null, o.value.text).slice(0, 12)
+              : ["removed it"],
+          }))
+        : [],
+      why: e.why || null,
+      diff: open(e) ? null : diffOf(e.current ?? null, e.value?.text ?? null),
+    }));
+}
 // What the review screen needs: counts, open choices and short previews.
 function trim(plan) {
   return {
     ...plan,
+    objects: (plan.objects || []).slice(0, 3000).map((x) => ({
+      ...x,
+      defs:
+        x.defs.length > 12
+          ? [...x.defs.slice(0, 12), "and " + (x.defs.length - 12) + " more"]
+          : x.defs,
+    })),
     ops: plan.ops.map(({ entries, ...op }) => ({
       ...op,
       counts: {
         total: entries.filter((e) => e.value || open(e)).length,
         combined: entries.filter((e) => e.state === "single").length,
+        merged: entries.filter((e) => e.state === "merged").length,
         open: entries.filter(open).length,
       },
+      explain: explain({ ...op, entries }),
       choices: entries.filter(open).map((e) => ({
         key: e.key,
         base: cut(e.base?.text),
