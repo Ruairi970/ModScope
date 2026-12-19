@@ -184,6 +184,14 @@ async function scan(a) {
     await w.locator(".optimise").first().waitFor();
     await snap("optimise");
     assert.deepEqual(fs.readFileSync(config), original);
+    // Tick Lab (CK3): read-only scan, then one benchmark run.
+    await click("optimise-tick-run");
+    await w.getByText(/Tick Lab scan ready/).waitFor();
+    await w.locator("#tick-secs").fill("900");
+    await click("optimise-tick-add");
+    await w.getByText(/1 \(need 3\)/).waitFor();
+    await snap("ticklab");
+    assert.deepEqual(fs.readFileSync(config), original);
     // Patch Builder: plan, answer the one choice, build into a new folder, remove.
     await visit(14);
     await click("patch-enable");

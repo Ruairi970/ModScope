@@ -17,7 +17,7 @@ const unquote = (x) => {
   if (x.charCodeAt(0) === 34) x = x.slice(1);
   return x.charCodeAt(x.length - 1) === 34 ? x.slice(0, -1) : x;
 };
-function script(t) {
+function script(t, limit = 200000) {
   const tokens = [],
     starts = [],
     re = /#[^\n]*|"(?:\\.|[^"\\])*"|[{}]|[!?<>]?=|[<>]|[^\s#{}"=<>!?]+|[!?]/g;
@@ -25,7 +25,7 @@ function script(t) {
     if (m[0].charCodeAt(0) === 35) continue;
     tokens.push(m[0]);
     starts.push(m.index);
-    if (tokens.length > 200000) throw Error("Script token limit");
+    if (tokens.length > limit) throw Error("Script token limit");
   }
   let i = 0,
     line = 1,

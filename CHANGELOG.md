@@ -1,5 +1,10 @@
 # Unreleased · toward 0.4.0
 
+Tick Lab (Crusader Kings III)
+
+- **Optimise → Tick Lab** looks for script that costs time every game day at speeds 4 and 5: loops over every character (and loops inside loops), loops reached from per-character pulses, loops that could use a shorter list, events that re-trigger themselves within 30 days, and script errors in error.log. Only definitions that take effect after load order count. Read-only; findings stay For information until a measured profile ranks them. [How it works](docs/Tick-Lab.md)
+- Step-by-step profiling guide for the CK3 console, a benchmark log that compares settings by median days per minute against the run-to-run spread, and settings cards (autosave interval, compressed saves, map table, speed 4). Exported with the Optimise report.
+
 Lean textures (experimental, Crusader Kings III)
 
 - New **Compatibility → Lean textures** tab, off until turned on. It plans, from DDS headers only, how much texture memory a collection's winning textures use and what smaller copies would save at a 4096, 2048 or 1024 px cap, by mod, area and texture, with Markdown and JSON export. [How it works](docs/Lean-Textures.md)

@@ -34,6 +34,14 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
         workerData.options,
         progress,
       );
+    // Tick Lab (core/optimise/ticklab): read-only CK3 tick cost scan.
+    case "ticklab":
+      return require("./core/optimise/ticklab").ticklab(
+        s,
+        workerData.session,
+        workerData.options,
+        progress,
+      );
     // Patch Builder (core/patch). `path` carries the request object.
     case "patch-plan":
       return require("./core/patch").plan(s, g);
