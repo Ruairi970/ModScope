@@ -21,7 +21,7 @@ const CATEGORIES = {
 // Hard rule 5: data or pixel-exact textures are never touched.
 const AREAS_OFF = new Set(["map", "interface", "coat_of_arms", "fx"]);
 const NAMES_OFF =
-  /heightmap|province|lookup|flatmap|colormap|indirection|_mask\.dds$/;
+  /heightmap|province|lookup|flatmap|colormap|indirection|palette|_mask\.dds$/;
 function excluded(path) {
   let x = path.toLowerCase(),
     a = dds.area(x),

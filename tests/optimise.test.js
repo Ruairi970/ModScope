@@ -5,7 +5,7 @@ const test = require("node:test"),
   crypto = require("crypto"),
   { join: j, dirname } = require("path");
 const { optimise } = require("../core/optimise"),
-  { measure, spam } = require("../core/optimise/logs"),
+  { measure, spam, loadTimes, loadCard } = require("../core/optimise/logs"),
   { loadOrder } = require("../core/optimise/order"),
   fixture = require("./fixture"),
   { scan } = require("../core/scan");
@@ -185,6 +185,25 @@ test("Load time is measured from timestamps to a loading-finished marker", () =>
   assert.equal(x.seconds, 42.5);
   assert.equal(x.marker, "Main menu (XComShell) reached");
   assert.equal(measure(j(dir, "Player.log")), null);
+});
+
+test("Load time explains a launch that crashed before the main menu", () => {
+  const dir = tree({
+    "debug.log":
+      "[10:00:00][x.cpp:1]: Starting up\n[10:00:09][x.cpp:2]: Mods\n[10:00:20][x.cpp:3]: Unhandled exception\n",
+  });
+  const times = loadTimes([j(dir, "debug.log")]);
+  assert.equal(times.length, 0);
+  const note = loadCard(times, [], "1158310").notes[0];
+  assert.match(note, /never reached the main menu/);
+  assert.match(note, /crashed/);
+  assert.doesNotMatch(note, /no log/);
+  // A finished launch that is newer replaces the note.
+  const ok = { file: "x", seconds: 5, modified: Date.now() + 1e6 };
+  assert.deepEqual(
+    loadCard(Object.assign([ok], { unfinished: times.unfinished })).notes,
+    [],
+  );
 });
 
 test("Load order card counts rules the current order breaks and the proposal fixes", () => {

@@ -191,6 +191,11 @@ test("roles, areas and hard exclusions", () => {
     "gfx/models/x/colormap_x.dds",
     "gfx/models/x/indirection.dds",
     "gfx/models/x/a_mask.dds",
+    // CK3 rejects compressed portrait colour palettes.
+    "gfx/portraits/hair_palette.dds",
+    "gfx/portraits/skin_palette.dds",
+    "gfx/portraits/eye_palette.dds",
+    "gfx/models/portraits/clothes/clothes_palette_x.dds",
   ])
     assert.ok(planner.excluded(x), x);
   assert.equal(planner.excluded("gfx/models/buildings/castle_diffuse.dds"), "");
@@ -463,6 +468,21 @@ test("build writes verified smaller copies and never touches sources", async () 
   // Nothing in the mods or the game changed; no staging folders are left.
   assert.deepEqual(tree(t.content), before);
   assert.deepEqual(tree(t.dir), game);
+  assert.deepEqual(fs.readdirSync(dest), ["ModScope-Lean-Textures"]);
+});
+
+test("build creates a destination folder that does not exist yet", async () => {
+  let t = library(),
+    s = await scan(t.g, t.db),
+    dest = j(t.root, "new", "mods");
+  let r = await lean.build(
+    s,
+    t.g,
+    { parent: dest, settings: SAFE, orderHash: planner.plan(s).orderHash },
+    () => {},
+    { threads: 0 },
+  );
+  assert.equal(r.ok, true);
   assert.deepEqual(fs.readdirSync(dest), ["ModScope-Lean-Textures"]);
 });
 

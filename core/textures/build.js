@@ -58,6 +58,8 @@ function cleanup(parent) {
 }
 const key = (x) => [x.op, x.strip, x.target || ""].join(":");
 function freeBytes(dir) {
+  // The destination may not exist yet: measure its nearest existing parent.
+  while (!fs.existsSync(dir) && p.dirname(dir) !== dir) dir = p.dirname(dir);
   try {
     let s = fs.statfsSync(dir);
     return Number(s.bavail) * Number(s.bsize);
@@ -148,7 +150,7 @@ async function build(
   let sources = [...new Set(picks.map(({ t }) => t.modPath))],
     before = new Map(sources.map((m) => [m, snapshot(m).digest]));
   let staging = p.join(parent, STAGING + crypto.randomBytes(4).toString("hex"));
-  fs.mkdirSync(staging);
+  fs.mkdirSync(staging, { recursive: true });
   fs.writeFileSync(
     p.join(staging, MARK),
     "ModScope Lean Textures build in progress. Safe to delete.\n",
