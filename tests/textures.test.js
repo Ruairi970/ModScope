@@ -552,6 +552,52 @@ test("status finds changed sources, lost winners and a lean mod that is not last
   assert.ok(!planner.analyse(s2).items.some((i) => i.modPath === r.dir));
 });
 
+test("rebuild works after the lean mod was registered, enabled and scanned", async () => {
+  let t = library(),
+    s = await scan(t.g, t.db),
+    dest = j(t.root, "out");
+  fs.mkdirSync(dest);
+  let r = await lean.build(
+    s,
+    t.g,
+    { parent: dest, settings: SAFE, register: true },
+    () => {},
+    { threads: 0 },
+  );
+  t.put(
+    j(t.user, "dlc_load.json"),
+    JSON.stringify({
+      enabled_mods: [
+        "mod/ugc_1.mod",
+        "mod/ugc_2.mod",
+        "mod/ugc_3.mod",
+        "mod/ModScope-Lean-Textures.mod",
+      ],
+    }),
+  );
+  let s2 = await scan(t.g, t.db);
+  assert.ok(
+    s2.mods.some((m) => m.path && require("path").resolve(m.path) === r.dir),
+    "scan sees the lean mod",
+  );
+  let r2 = await lean.build(
+    s2,
+    t.g,
+    { parent: dest, settings: SAFE, register: true },
+    () => {},
+    { threads: 0 },
+  );
+  assert.equal(r2.ok, true);
+  assert.equal(r2.dir, r.dir);
+  // Writing inside the built folder itself is still refused.
+  await assert.rejects(
+    lean.build(s2, t.g, { parent: r.dir, settings: SAFE }, () => {}, {
+      threads: 0,
+    }),
+    /outside your mods/,
+  );
+});
+
 test("removal deletes only matching files and the launcher file", async () => {
   let t = library(),
     s = await scan(t.g, t.db),

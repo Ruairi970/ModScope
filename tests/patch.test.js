@@ -534,3 +534,30 @@ test("unsupported games plan nothing", () => {
     false,
   );
 });
+
+test("the destination guard allows the folder beside a ModScope-built mod", () => {
+  const { guard } = require("../core/patch/util");
+  let root = fs.mkdtempSync(j(os.tmpdir(), "ms-guard-")),
+    out = j(root, "out"),
+    built = j(out, "ModScope-Patch-x"),
+    lib = j(root, "lib"),
+    mod = j(lib, "real");
+  put(
+    j(built, "modscope-patch.json"),
+    JSON.stringify({
+      tool: "ModScope",
+      kind: "compatibility-patch",
+      files: [],
+    }),
+  );
+  put(j(mod, "descriptor.mod"), 'name="Real"');
+  // A forged manifest does not count.
+  put(j(lib, "fake", "modscope-patch.json"), JSON.stringify({ tool: "x" }));
+  let s = {
+    mods: [{ path: built }, { path: mod }, { path: j(lib, "fake") }],
+  };
+  assert.equal(guard(out, s, {}), fs.realpathSync.native(out));
+  assert.throws(() => guard(built, s, {}), /outside your mods/);
+  assert.throws(() => guard(lib, s, {}), /outside your mods/);
+  fs.rmSync(root, { recursive: true });
+});

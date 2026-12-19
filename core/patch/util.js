@@ -62,6 +62,21 @@ function real(x) {
     return p.resolve(x);
   }
 }
+// Does this folder hold a manifest that ModScope wrote (lean mod or patch)?
+function built(dir) {
+  for (let [name, kind] of [
+    ["modscope-lean.json", "lean-textures"],
+    ["modscope-patch.json", "compatibility-patch"],
+  ])
+    try {
+      let file = p.join(dir, name),
+        st = fs.lstatSync(file);
+      if (!st.isFile() || st.size > 64 * 1024 * 1024) continue;
+      let m = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (m?.tool === "ModScope" && m.kind === kind) return true;
+    } catch {}
+  return false;
+}
 const key = (x) => (process.platform === "win32" ? x.toLowerCase() : x);
 // Refuse to stage a patch inside any mod, any folder that holds mods, the game,
 // or the launcher's user folder. The patch is always written to a new folder.
@@ -71,7 +86,10 @@ function guard(parent, s, g) {
   let root = key(real(parent)),
     blocked = [];
   for (let m of s.mods || [])
-    if (m.path && !m.missing) blocked.push(m.path, p.dirname(m.path));
+    if (m.path && !m.missing)
+      // A folder ModScope built itself (lean mod or patch) still blocks writing
+      // inside it, but not beside it, so Rebuild works after it was scanned.
+      blocked.push(m.path, ...(built(m.path) ? [] : [p.dirname(m.path)]));
   blocked.push(g?.dir, s.dir, s.vanilla, s.userDir?.path, g?.user);
   for (let b of blocked.filter(Boolean))
     if (within(key(real(b)), root))
