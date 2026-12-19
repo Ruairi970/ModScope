@@ -26,6 +26,7 @@ const pages = [
   "Patch Builder",
   "Backups & testing",
   "Lean textures",
+  "Launch speed",
 ];
 const paths = [
   "M3 3h7v8H3zM14 3h7v5h-7zM3 15h7v6H3zM14 12h7v9h-7z",
@@ -52,6 +53,7 @@ const groups = [
     3,
     [3, "Findings"],
     [13, "Optimise"],
+    [17, "Launch speed"],
     [14, "Patch Builder"],
     [16, "Lean textures"],
   ],
@@ -650,6 +652,7 @@ function render() {
       Patch.view,
       ModLists.view,
       Lean.view,
+      Launch.view,
     ][page]();
 }
 
@@ -2138,6 +2141,7 @@ async function action(a, i) {
   if (a.startsWith("patch-")) return Patch.act(a.slice(6), i);
   if (a.startsWith("ml-")) return ModLists.act(a.slice(3), i);
   if (a.startsWith("lean-")) return Lean.act(a.slice(5), i);
+  if (a.startsWith("launch-")) return Launch.act(a.slice(7), i);
   let x = d?.profiles[i],
     l = d?.lab;
   switch (a) {

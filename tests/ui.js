@@ -312,6 +312,67 @@ async function scan(a) {
     await w.getByText(/Lean mod removed/).waitFor();
     assert.deepEqual(fs.readdirSync(leanOut), []);
     assert.deepEqual(fs.readFileSync(config), original);
+    // Launch speed: a measured run shows its limits; checking the PC changes nothing.
+    await visit(17);
+    await w.getByRole("heading", { name: "Check this PC" }).waitFor();
+    await w.evaluate(() => {
+      Launch.st().measure = {
+        windows: true,
+        live: null,
+        runs: [
+          {
+            id: "r1",
+            label: "baseline",
+            game: String(g.id),
+            time: Date.now(),
+            ended: "idle",
+            timeToIdle: 300,
+            menuAt: 290,
+            duration: 360,
+            commitPeak: 8 * 1024 ** 3,
+            read: 2 * 1024 ** 3,
+            cores: 16,
+            totals: {
+              engine: 150,
+              disk: 40,
+              antivirus: 90,
+              waiting: 0,
+              light: 10,
+            },
+            phases: [
+              {
+                name: "Script database",
+                seconds: 150,
+                label: "engine",
+                cpu: 3.5,
+                read: 4,
+                disk: 5,
+                av: 0.1,
+              },
+              {
+                name: "Mounting mods and listing files",
+                seconds: 90,
+                label: "antivirus",
+                cpu: 1.1,
+                read: 190,
+                disk: 30,
+                av: 1,
+              },
+            ],
+            buckets: [],
+          },
+        ],
+      };
+      render();
+    });
+    await w
+      .getByRole("heading", { name: "What limited the last launch" })
+      .waitFor();
+    await w.locator(".launch-bar").waitFor();
+    await snap("launch-speed");
+    await click("launch-check");
+    await w.getByText(/Checked\. Nothing was changed/).waitFor();
+    assert.deepEqual(fs.readFileSync(config), original);
     await visit(8);
     await w.locator("#profile").fill("Stable session");
     await click("capture");
