@@ -1,5 +1,12 @@
 # Unreleased · toward 0.4.0
 
+Lean textures (experimental, Crusader Kings III)
+
+- New **Compatibility → Lean textures** tab, off until turned on. It plans, from DDS headers only, how much texture memory a collection's winning textures use and what smaller copies would save at a 4096, 2048 or 1024 px cap, by mod, area and texture, with Markdown and JSON export. [How it works](docs/Lean-Textures.md)
+- On request it builds a separate **ModScope Lean Textures** mod into a folder you choose: top mip levels removed byte for byte, each file verified, with a manifest for staleness checks, incremental rebuilds and removal of only what it wrote. Map, interface, coat of arms, FX and data textures are never touched, and the mod is never enabled for you.
+- Opt-in on Windows: uncompressed textures are compressed (BC1 or BC3, only in formats the game itself ships for that role) and textures without mips get a full chain plus the cap, using Microsoft's texconv from a pinned, hash-checked download or your own copy.
+- **Measure a launch** samples ck3.exe's commit, working set, disk reads and CPU every 2 seconds until it idles at the main menu, and keeps runs side by side. A settings trial changes texture quality and streaming in `pdx_settings.txt` with a backup and Restore.
+
 Mod list backups and quick testing
 
 - New **Mods → Backups & testing** tab. Backs up the game's own mod list file and restores it exactly, with what each backup changes compared with now. A backup is made before every change, including before a restore.

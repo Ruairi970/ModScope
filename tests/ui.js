@@ -17,6 +17,16 @@ for (let id = 10; id < 157; id++) {
   ids.push(id);
 }
 f.put(list, ids.join("\n"));
+// One heavy texture for the Lean textures tab.
+f.put(
+  p.join(f.content, "1", "gfx/models/ui_test/big_diffuse.dds"),
+  require("../core/textures/dds").make({
+    width: 4096,
+    height: 4096,
+    mips: 13,
+    format: "BC3",
+  }),
+);
 f.put(invalid, "3\n3\nUnknownProvider");
 let app, w;
 const errors = [];
@@ -194,6 +204,37 @@ async function scan(a) {
     await click("patch-remove-confirm", 0);
     await w.getByText(/Patch removed/).waitFor();
     assert.deepEqual(fs.readdirSync(patchOut), []);
+    // Lean textures: turn on, plan a fake library, see the summary. Read-only.
+    await visit(16);
+    await click("lean-enable");
+    await click("lean-plan");
+    await w.getByText(/texture planned/).waitFor();
+    await w.getByText(/could cut about/).waitFor();
+    assert.match(await w.locator(".big").innerText(), /16\.0 MB/);
+    await snap("lean-textures");
+    assert.deepEqual(fs.readFileSync(config), original);
+    const leanOut = p.join(f.root, "lean-out");
+    fs.mkdirSync(leanOut);
+    await dialogPath(leanOut);
+    await click("lean-build");
+    await click("lean-build-go");
+    await w.getByText(/Lean mod built and verified/).waitFor();
+    assert.ok(
+      fs.existsSync(
+        p.join(
+          leanOut,
+          "ModScope-Lean-Textures/gfx/models/ui_test/big_diffuse.dds",
+        ),
+      ),
+    );
+    await snap("lean-built");
+    await click("lean-status");
+    await w.locator("span.good", { hasText: "Current" }).waitFor();
+    await click("lean-remove", 0);
+    await click("lean-remove-confirm", 0);
+    await w.getByText(/Lean mod removed/).waitFor();
+    assert.deepEqual(fs.readdirSync(leanOut), []);
+    assert.deepEqual(fs.readFileSync(config), original);
     await visit(8);
     await w.locator("#profile").fill("Stable session");
     await click("capture");

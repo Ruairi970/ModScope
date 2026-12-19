@@ -43,6 +43,59 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
       return require("./core/patch").status(s, path);
     case "patch-remove":
       return require("./core/patch").remove(path);
+    // Lean textures (core/textures). `path` carries the request object.
+    case "textures-plan":
+      return require("./core/textures").plan(s, progress);
+    case "textures-build":
+      return require("./core/textures").build(
+        s,
+        g,
+        path,
+        progress,
+        {},
+        require("path").dirname(db),
+      );
+    case "textures-status":
+      return require("./core/textures").status(s, path, progress);
+    case "textures-remove":
+      return require("./core/textures").remove(path);
+    case "textures-register":
+      return require("./core/textures").register(path, s);
+    case "textures-cleanup":
+      return require("./core/textures").cleanup(path);
+    case "textures-texconv":
+      return require("./core/textures").texconv.status(
+        require("path").dirname(db),
+      );
+    case "textures-texconv-get":
+      return require("./core/textures").texconv.acquire(
+        require("path").dirname(db),
+      );
+    case "textures-texconv-use":
+      return require("./core/textures").texconv.useOwn(
+        require("path").dirname(db),
+        path,
+      );
+    // Texture settings trial (core/textures/settings). `path` carries the request.
+    case "settings-read":
+      return {
+        ...require("./core/textures/settings").read(s),
+        backups: require("./core/textures/settings").backups(
+          require("path").dirname(db),
+        ),
+      };
+    case "settings-apply":
+      return require("./core/textures/settings").apply(
+        s,
+        require("path").dirname(db),
+        path,
+      );
+    case "settings-restore":
+      return require("./core/textures/settings").restore(
+        s,
+        require("path").dirname(db),
+        path,
+      );
     // Mod list backups and quick test switching (core/modlist). `path` carries the request.
     // Listing runs in desktop.js so it never blocks a job.
     case "modlist-backup":

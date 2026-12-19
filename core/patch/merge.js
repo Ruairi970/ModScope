@@ -21,8 +21,7 @@ function merge(base, providers, { wholeFile = false } = {}) {
     let changed = base
       ? rows.filter((x) => (x.v?.norm ?? null) !== (b?.norm ?? null))
       : rows.filter(
-          (x, i) =>
-            x.v || (wholeFile && rows.slice(0, i).some((y) => y.v)),
+          (x, i) => x.v || (wholeFile && rows.slice(0, i).some((y) => y.v)),
         );
     let groups = new Map();
     for (let x of changed) {
