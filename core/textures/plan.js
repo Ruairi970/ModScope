@@ -61,6 +61,10 @@ function allowed(vf, area, role) {
 }
 const has = (set, bc) =>
   Object.keys(set).some((k) => k.split(":")[0].startsWith(bc));
+const count = (set, bc) =>
+  Object.entries(set)
+    .filter(([k]) => k.split(":")[0].startsWith(bc))
+    .reduce((n, [, v]) => n + v, 0);
 const dx10Only = (set, bc) =>
   Object.keys(set).some((k) => k === bc + "_UNORM:dx10") &&
   !(bc + ":dx9" in set);
@@ -99,8 +103,9 @@ function classify(t, cap, vf) {
           "Uncompressed normal map; the game's normal format is not plain BC3",
         );
     } else if (has(set, "BC3") || has(set, "BC1"))
-      // BC1 when every pixel is opaque (checked at build), otherwise BC3.
-      target = has(set, "BC1") ? "BC1" : "BC3";
+      // Follow the format the game uses most for this role. Where that is BC1,
+      // BC1 only when every pixel is opaque (checked at build), otherwise BC3.
+      target = count(set, "BC1") > count(set, "BC3") ? "BC1" : "BC3";
     else return report("Uncompressed; the game ships no BC1/BC3 for this role");
     let opaqueOnly = target === "BC1" && i.alpha,
       fallback = opaqueOnly && has(set, "BC3") ? "BC3" : null;

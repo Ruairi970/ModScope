@@ -643,6 +643,40 @@ function rgba(width, height, alpha) {
   });
 }
 
+test("compression follows the format the game uses most for the role", () => {
+  let t = {
+    path: "gfx/models/x/a_properties.dds",
+    area: "models",
+    role: "properties",
+    info: {
+      w: 2048,
+      h: 2048,
+      mips: 1,
+      full: false,
+      format: "A8R8G8B8",
+      kind: "2d",
+      layout: "exact",
+      gpu: 2048 * 2048 * 4,
+      block: 0,
+      bpp: 32,
+      alpha: true,
+      compressible: true,
+    },
+  };
+  let vf = (formats) => ({
+    found: true,
+    formats: { "models|properties": formats },
+  });
+  assert.equal(
+    planner.classify(t, 2048, vf({ "BC3:dx9": 90, "BC1:dx9": 3 })).target,
+    "BC3",
+  );
+  let one = planner.classify(t, 2048, vf({ "BC3:dx9": 3, "BC1:dx9": 90 }));
+  assert.equal(one.target, "BC1");
+  assert.equal(one.opaqueOnly, true);
+  assert.equal(one.fallback, "BC3");
+});
+
 test("alpha inspection picks BC1 only for fully opaque textures", () => {
   assert.equal(dds.opaque(rgba(8, 8, 255)), true);
   assert.equal(dds.opaque(rgba(8, 8, 128)), false);
@@ -662,6 +696,11 @@ test("compression and added mips go through texconv, then the cap", async () => 
   t.put(
     j(t.dir, "game/gfx/models/vanilla/v2.dds"),
     make({ width: 64, height: 64, mips: 7, format: "BC3" }),
+  );
+  // BC1 stays the role's most common format, so opaque textures become BC1.
+  t.put(
+    j(t.dir, "game/gfx/models/vanilla/v3.dds"),
+    make({ width: 64, height: 64, mips: 7, format: "BC1" }),
   );
   let s = await scan(t.g, t.db),
     dest = j(t.root, "out"),

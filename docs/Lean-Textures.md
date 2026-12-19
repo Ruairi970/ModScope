@@ -31,7 +31,7 @@ Roles come from the file name suffix (`_diffuse`, `_normal`, `_properties`, `_sp
 
 Uncompressed textures (A8R8G8B8 and similar) use four times the memory of BC3 and eight times BC1. When you turn on **Compress uncompressed textures**, ModScope uses Microsoft's texconv (DirectXTex, MIT licence). It is downloaded only when you click, from the pinned `may2026` release on GitHub, and kept only if its SHA-256 matches. You can point to your own `texconv.exe` instead. ModScope never encodes BC formats itself.
 
-- Colour textures become BC1 when every pixel is opaque, otherwise BC3, with UNORM kept as UNORM. sRGB textures are left alone.
+- Colour and material textures follow the format the game uses most for that role. Where that is BC1, a texture becomes BC1 only when every pixel is opaque, otherwise BC3. UNORM stays UNORM, and sRGB textures are left alone.
 - Normal maps are compressed only to plain BC3 (channels unchanged), and only when that is the format the game ships for normal maps.
 - A texture without mips that is above the cap gets a full mip chain and the cap in the same step. Mips are never added without the cap, because that alone costs about a third more memory.
 - BC3 to BC7 is never offered: they are the same size.
