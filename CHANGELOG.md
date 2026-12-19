@@ -1,3 +1,13 @@
+# Unreleased
+
+Shared knowledge and outside tools
+
+- **Community rules** (Settings). Add a shared rules list and ModScope uses it for any mod in your list: a ModScope rules file, RimSort's community rules for RimWorld, or LOOT's masterlist for Skyrim SE and Fallout 4. Your local rules still win for the same pair of mods. Lists can carry notes about a mod, shown as Advice findings. CK3's sourced rules moved from code to `core/rules/1158310.json`. [How it works](docs/Community-rules.md)
+- **Check with ck3-tiger** (Compatibility → Findings, CK3). Runs your own ck3-tiger on the whole mod list and lists which mods have the most serious reports.
+- **Check Workshop online** (Mods → Installed). After asking, looks up each Workshop mod on Steam and lists ones that were removed, banned, have an update Steam has not downloaded, or changed in the last 7 days.
+- Parser fix: tagged blocks such as `color = hsv { … }` are read as one value, as the game reads them. Found by a new test that checks ModScope's parser against jomini.
+- ModScope now has an MIT licence, and THIRD-PARTY-NOTICES.md lists the outside tools and data it uses.
+
 # ModScope 0.5.0
 
 Launch speed: what the game waits on while it loads, for any game and mod list

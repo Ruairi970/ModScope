@@ -975,6 +975,7 @@ function manager() {
       input("search", "Search name, ID, path", q),
       select("filter", filters, filter),
       `<button data-a="multi" ${selected.size ? "" : "disabled"}>Inspect selected (${selected.size})</button>`,
+      Workshop.button(),
     ) +
     pager(rows.length) +
     table(
@@ -1099,6 +1100,7 @@ function compat() {
       btn("Conflict pairs", "pairs"),
       btn("Graph", "graph"),
       btn("Open load order", "nav", 4),
+      Tiger.button(),
     ) +
     row(
       ...Object.entries(choices).map(([k, v]) =>
@@ -1861,9 +1863,10 @@ function settings() {
           : "") +
         "<small>Text limit in KiB per file (16–4096). Rescan after changing folders. A saved checklist overrides the activation file until Reset overrides.</small>",
     ) +
+    Community.view() +
     panel(
       "Local rules",
-      '<p>JSON array. Each entry requires game, mod, other and type (requires, before, after, incompatible, optional or patch). Optional SemVer range, otherRange, gameRange, source and action. Save replaces this game’s collection.</p><label class="sr-only" for="rules">Local rules (JSON)</label><textarea id="rules" aria-label="Local rules (JSON)">' +
+      '<p>JSON array. Each entry requires game, mod, other and type (requires, before, after, incompatible, optional or patch). Optional SemVer range, otherRange, gameRange, source and action. A message entry needs game, mod, type "message" and text, with optional severity (Informational, Low, Moderate or High), and shows as an Advice finding. A local rule replaces built-in and community rules about the same pair of mods. Save replaces this game’s collection.</p><label class="sr-only" for="rules">Local rules (JSON)</label><textarea id="rules" aria-label="Local rules (JSON)">' +
         esc(JSON.stringify(g.rules || [], null, 2)) +
         "</textarea>" +
         row(
@@ -2142,6 +2145,9 @@ async function action(a, i) {
   if (a.startsWith("ml-")) return ModLists.act(a.slice(3), i);
   if (a.startsWith("lean-")) return Lean.act(a.slice(5), i);
   if (a.startsWith("launch-")) return Launch.act(a.slice(7), i);
+  if (a.startsWith("community-")) return Community.act(a.slice(10), i);
+  if (a.startsWith("tiger-")) return Tiger.act(a.slice(6), i);
+  if (a.startsWith("workshop-")) return Workshop.act(a.slice(9), i);
   let x = d?.profiles[i],
     l = d?.lab;
   switch (a) {

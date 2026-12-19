@@ -9,13 +9,16 @@ function validate(rules) {
       !r ||
       !["string", "number"].includes(typeof r.game) ||
       !["string", "number"].includes(typeof r.mod) ||
-      !["string", "number"].includes(typeof r.other) ||
+      (r.type !== "message" &&
+        !["string", "number"].includes(typeof r.other)) ||
       [r.action, r.source, r.range, r.gameRange, r.otherRange].some(
         (x) => x != null && typeof x !== "string",
       ) ||
       !r.game ||
       !r.mod ||
-      !r.other ||
+      (r.type === "message"
+        ? typeof r.text !== "string" || !r.text.trim()
+        : !r.other) ||
       ![
         "requires",
         "after",
@@ -23,6 +26,7 @@ function validate(rules) {
         "incompatible",
         "optional",
         "patch",
+        "message",
       ].includes(r.type) ||
       [r.range, r.gameRange, r.otherRange].some((x) => x && !sem.validRange(x))
     )
@@ -275,7 +279,29 @@ function graph(g, mods, issue) {
     pins = new Set(g.pins || []);
   const personal = validate(g.rules || []),
     rules = [...(g.builtins || []), ...personal],
-    seen = new Set();
+    seen = new Set(),
+    notes = new Set();
+  // Community rules (core/community.js) can number in the thousands, so they
+  // are indexed by the mod they describe instead of scanned for every mod.
+  const shared = new Map();
+  for (let r of g.community || []) {
+    if (String(r.game) !== g.id) continue;
+    let k = lower(r.mod);
+    if (!shared.has(k)) shared.set(k, []);
+    shared.get(k).push(r);
+  }
+  const sharedFor = (m) => {
+    let keys = new Set([m.id, m.workshop, m.publishedId].map(lower));
+    keys.delete("");
+    return [...keys].flatMap((k) => shared.get(k) || []);
+  };
+  // A local rule about a pair of mods replaces built-in and community rules
+  // about the same pair.
+  const own = new Set();
+  for (let r of personal)
+    if (r.type !== "message" && String(r.game) === g.id)
+      for (let a of lookup(r.mod))
+        for (let b of lookup(r.other)) own.add(a + "|" + b);
   mods.forEach((m) => {
     m.needs = [];
     m.dependants = [];
@@ -377,15 +403,44 @@ function graph(g, mods, issue) {
           : "Check release notes and version folders.",
       );
     }
-    let sources = new Map();
-    for (let r of rules) {
+    let sources = new Map(),
+      community = sharedFor(m);
+    for (let r of community.length ? [...rules, ...community] : rules) {
+      const mine = personal.includes(r);
       if (
         String(r.game) !== g.id ||
-        (personal.includes(r)
+        (mine
           ? !lookup(r.mod).includes(i)
-          : ![m.workshop, m.id].includes(r.mod)) ||
+          : !community.includes(r) && ![m.workshop, m.id].includes(r.mod)) ||
         !matches(m.version, r.range) ||
         !matches(g.version, r.gameRange)
+      )
+        continue;
+      if (r.type === "message") {
+        const text = r.text.trim(),
+          k = i + "|" + text;
+        if (m.enabled !== false && !notes.has(k)) {
+          notes.add(k);
+          const short = text.split(/(?<=[.!?])\s/)[0];
+          issue(
+            "Advice",
+            r.severity || "Informational",
+            (mine ? "Your note" : "Community note") +
+              " • " +
+              (short.length > 90 ? short.slice(0, 87) + "…" : short),
+            [i],
+            r.action || text,
+            "",
+            mine ? "Confirmed" : "Moderate",
+            [{ source: r.source || "Personal rule", date: r.date }],
+          );
+        }
+        continue;
+      }
+      if (
+        !mine &&
+        own.size &&
+        lookup(r.other, true).some((x) => own.has(i + "|" + x))
       )
         continue;
       if (r.type === "patch") {
@@ -458,11 +513,13 @@ function graph(g, mods, issue) {
         }
         const policy = personal.includes(r)
           ? "Personal rule"
-          : source
-            ? "Workshop declaration"
-            : type === "requires"
-              ? "Required metadata"
-              : "Metadata preference";
+          : r?.community
+            ? "Community rule"
+            : source
+              ? "Workshop declaration"
+              : type === "requires"
+                ? "Required metadata"
+                : "Metadata preference";
         const extra = r
           ? [{ source: source || policy, date: r.date, requirement: name }]
           : [];

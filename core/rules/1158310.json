@@ -1,0 +1,160 @@
+{
+  "format": "modscope-rules",
+  "name": "ModScope sourced rules",
+  "updated": "2026-12-18",
+  "notes": "Requirements copied from each mod's Steam Workshop page. One entry per rule; see docs/Community-rules.md for the format.",
+  "rules": [
+    {
+      "mod": "3034473189",
+      "other": "2962333032",
+      "type": "requires",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=3034473189"
+    },
+    {
+      "mod": "3254254511",
+      "other": "2962333032",
+      "type": "requires",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=3254254511"
+    },
+    {
+      "mod": "3573203384",
+      "other": "2962333032",
+      "type": "requires",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=3573203384"
+    },
+    {
+      "mod": "2950245430",
+      "other": "2962333032",
+      "type": "requires",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=2950245430"
+    },
+    {
+      "mod": "2950245430",
+      "other": "3034473189",
+      "type": "requires",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=2950245430"
+    },
+    {
+      "mod": "2962713441",
+      "other": "2962333032",
+      "type": "requires",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=2962713441"
+    },
+    {
+      "mod": "2962713441",
+      "other": "3034473189",
+      "type": "requires",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=2962713441"
+    },
+    {
+      "mod": "2963453899",
+      "other": "2962333032",
+      "type": "requires",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=2963453899"
+    },
+    {
+      "mod": "2963453899",
+      "other": "3034473189",
+      "type": "requires",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=2963453899"
+    },
+    {
+      "mod": "2995674648",
+      "other": "2962333032",
+      "type": "requires",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=2995674648"
+    },
+    {
+      "mod": "2995674648",
+      "other": "3034473189",
+      "type": "requires",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=2995674648"
+    },
+    {
+      "mod": "3101422928",
+      "other": "2962333032",
+      "type": "requires",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=3101422928"
+    },
+    {
+      "mod": "3101422928",
+      "other": "3034473189",
+      "type": "requires",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=3101422928"
+    },
+    {
+      "mod": "3412222811",
+      "other": "2962333032",
+      "type": "requires",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=3412222811"
+    },
+    {
+      "mod": "3412222811",
+      "other": "3034473189",
+      "type": "requires",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=3412222811"
+    },
+    {
+      "mod": "3459939229",
+      "other": "2962333032",
+      "type": "requires",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=3459939229"
+    },
+    {
+      "mod": "3459939229",
+      "other": "3034473189",
+      "type": "requires",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=3459939229"
+    },
+    {
+      "mod": "3409168338",
+      "other": "2950245430",
+      "type": "after",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=3409168338"
+    },
+    {
+      "mod": "3573203384",
+      "other": "2964619813",
+      "type": "incompatible",
+      "date": "2026-12-18",
+      "confidence": "Strong",
+      "source": "https://steamcommunity.com/sharedfiles/filedetails/?id=3573203384"
+    }
+  ]
+}

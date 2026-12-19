@@ -40,7 +40,12 @@ async function scan(game, dbfile, deep = false, progress = () => {}) {
     ...game,
     ...(a.wotc != null && { wotc: a.wotc }),
     version: game.version || a.version,
-    builtins: engine.rules,
+    builtins: engine.rules || require("./community").builtin(game.id),
+    // Community sources the user added in Settings (core/community.js).
+    community: require("./community").load(
+      dbfile ? p.dirname(dbfile) : "",
+      game.id,
+    ),
   };
   if (game.lib && /^\d+$/.test(game.id)) {
     try {

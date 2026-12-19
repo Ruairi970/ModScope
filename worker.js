@@ -36,6 +36,50 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
       return require("./core/envreport").build(g, { ironyPath });
     case "rules":
       return require("./core/graph").validate(JSON.parse(path));
+    // Community rules sources (core/community.js). `path` carries the request.
+    // Whole mod list check with the user's ck3-tiger (core/patch/tiger.js).
+    case "tiger-playset":
+      return require("./core/patch/tiger").playset({
+        exe: path.exe,
+        game: g?.dir,
+        mods: path.mods,
+      });
+    // Optional Steam Workshop check (core/workshop.js); runs only on request.
+    case "workshop": {
+      const w = require("./core/workshop"),
+        mods = path.mods || [],
+        info = await w.lookup(mods.map((m) => m.workshop).filter(Boolean));
+      return {
+        checked: Object.keys(info).length,
+        rows: w.review(mods, info, g?.id),
+      };
+    }
+    case "community-list":
+      return {
+        sources: require("./core/community").list(
+          require("path").dirname(db),
+          g.id,
+        ),
+        suggested: require("./core/community").suggested(g.id),
+      };
+    case "community-add":
+      return require("./core/community").add(
+        require("path").dirname(db),
+        g.id,
+        path,
+      );
+    case "community-fetch":
+      return require("./core/community").fetchSource(
+        require("path").dirname(db),
+        g.id,
+        path,
+      );
+    case "community-remove":
+      return require("./core/community").remove(
+        require("path").dirname(db),
+        g.id,
+        path,
+      );
     case "optimise":
       // Reuse the scan's stored file hashes instead of reading files again.
       require("./core/optimise/walk").useStore(db);

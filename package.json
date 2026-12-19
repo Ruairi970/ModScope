@@ -3,7 +3,7 @@
   "version": "0.5.0",
   "main": "desktop.js",
   "scripts": {
-    "test": "node tests/core.test.js && node tests/xcom.test.js && node tests/reliability.test.js && node tests/investigation.test.js && node tests/phase1.test.js && node tests/managers.test.js && node tests/xcom2launcher.test.js && node tests/desktop.test.js && node tests/updater.test.js && node tests/advice.test.js && node tests/speed.test.js && node tests/stage.js && node tests/optimise.test.js && node tests/ticklab.test.js && node tests/patch.test.js && node tests/patch-ck3.test.js && node tests/patch-objects.test.js && node tests/modlist.test.js && node tests/textures.test.js && node tests/launch.test.js && node tests/store.test.js && node tests/phase6.test.js && node --test tests/livefixes.test.js && node collector/test.js",
+    "test": "node tests/core.test.js && node tests/xcom.test.js && node tests/reliability.test.js && node tests/investigation.test.js && node tests/phase1.test.js && node tests/managers.test.js && node tests/xcom2launcher.test.js && node tests/desktop.test.js && node tests/updater.test.js && node tests/advice.test.js && node tests/speed.test.js && node tests/stage.js && node tests/optimise.test.js && node tests/ticklab.test.js && node tests/patch.test.js && node tests/patch-ck3.test.js && node tests/patch-objects.test.js && node tests/modlist.test.js && node tests/textures.test.js && node tests/launch.test.js && node tests/store.test.js && node tests/community.test.js && node tests/jomini.test.js && node tests/tiger.test.js && node tests/workshop.test.js && node tests/phase6.test.js && node --test tests/livefixes.test.js && node collector/test.js",
     "start": "electron .",
     "build": "node package.js",
     "test:ui": "node tests/ui.js",
@@ -27,6 +27,7 @@
   },
   "devDependencies": {
     "electron": "^41.10.7",
+    "jomini": "^0.11.0",
     "playwright-core": "^1.66.1",
     "prettier": "^3.10.3"
   }
