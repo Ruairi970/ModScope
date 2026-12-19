@@ -695,6 +695,7 @@ const Lean = (() => {
         label: x.label,
         mode: i === 1 ? "wait" : "direct",
         g: { id: g.id, dir: g.dir },
+        userDir: s?.userDir || "",
       });
       x.measure = await call("measure-status");
       render();

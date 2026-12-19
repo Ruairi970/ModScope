@@ -580,3 +580,44 @@ main > .scroll {
   max-height: none;
   overflow-y: visible;
 }
+
+/* Launch speed: share of time per limit */
+.launch-bar {
+  display: flex;
+  height: 14px;
+  border-radius: 4px;
+  overflow: hidden;
+  margin: 8px 0 4px;
+  background: var(--edge);
+}
+.launch-bar span {
+  display: block;
+  height: 100%;
+}
+.launch-legend span {
+  margin-right: 14px;
+  white-space: nowrap;
+}
+.launch-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+.l-engine {
+  background: #4c78a8;
+}
+.l-disk {
+  background: #f58518;
+}
+.l-antivirus {
+  background: #e45756;
+}
+.l-waiting {
+  background: #9d9d9d;
+}
+.l-light {
+  background: #72b7b2;
+}
