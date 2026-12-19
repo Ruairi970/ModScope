@@ -47,7 +47,14 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
     case "textures-plan":
       return require("./core/textures").plan(s, progress);
     case "textures-build":
-      return require("./core/textures").build(s, g, path, progress);
+      return require("./core/textures").build(
+        s,
+        g,
+        path,
+        progress,
+        {},
+        require("path").dirname(db),
+      );
     case "textures-status":
       return require("./core/textures").status(s, path, progress);
     case "textures-remove":
@@ -56,6 +63,19 @@ async function run({ op, g, path, db, s, deep, ironyPath }) {
       return require("./core/textures").register(path, s);
     case "textures-cleanup":
       return require("./core/textures").cleanup(path);
+    case "textures-texconv":
+      return require("./core/textures").texconv.status(
+        require("path").dirname(db),
+      );
+    case "textures-texconv-get":
+      return require("./core/textures").texconv.acquire(
+        require("path").dirname(db),
+      );
+    case "textures-texconv-use":
+      return require("./core/textures").texconv.useOwn(
+        require("path").dirname(db),
+        path,
+      );
     // Mod list backups and quick test switching (core/modlist). `path` carries the request.
     // Listing runs in desktop.js so it never blocks a job.
     case "modlist-backup":

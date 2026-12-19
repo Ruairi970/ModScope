@@ -606,3 +606,126 @@ test("leftovers of a cancelled build are cleaned; other folders are not", () => 
   assert.deepEqual(lean.cleanup(root), [staged]);
   assert.ok(fs.existsSync(j(stranger, "keep.txt")));
 });
+
+// ---- Phase 3: compression and missing mips through texconv ----
+const encode = require("../core/textures/encode");
+// A stand-in for texconv.exe: writes a full chain in the asked format, same size.
+function fakeTexconv(dir) {
+  let file = j(dir, "texconv-fake.js");
+  fs.writeFileSync(
+    file,
+    "#!" +
+      process.execPath +
+      "\n" +
+      "const fs=require('fs'),p=require('path'),dds=require(" +
+      JSON.stringify(require.resolve("../core/textures/dds")) +
+      ");\n" +
+      "const a=process.argv.slice(2),f=a[a.indexOf('-f')+1],o=a[a.indexOf('-o')+1],input=a[a.length-1];\n" +
+      "fs.appendFileSync(p.join(" +
+      JSON.stringify(dir) +
+      ",'calls.txt'),a.join(' ')+'\\n');\n" +
+      "const i=dds.parse(fs.readFileSync(input));const dx10=a.includes('-dx10');\n" +
+      "const fmt=dx10?f:f.replace(/_UNORM$/,'');\n" +
+      "fs.writeFileSync(p.join(o,p.basename(input)),dds.make({width:i.width,height:i.height,mips:dds.fullChain(i.width,i.height),format:fmt,dx10}));\n",
+  );
+  fs.chmodSync(file, 0o755);
+  return file;
+}
+function rgba(width, height, alpha) {
+  return make({
+    width,
+    height,
+    format: "A8R8G8B8",
+    fill: (b) => {
+      for (let i = 0; i < b.length; i += 4)
+        b.writeUInt32LE(((alpha << 24) | 0x336699) >>> 0, i);
+    },
+  });
+}
+
+test("alpha inspection picks BC1 only for fully opaque textures", () => {
+  assert.equal(dds.opaque(rgba(8, 8, 255)), true);
+  assert.equal(dds.opaque(rgba(8, 8, 128)), false);
+  assert.equal(
+    dds.opaque(make({ width: 8, height: 8, format: "X8R8G8B8" })),
+    true,
+  );
+  assert.equal(encode.texconvFormat("BC3"), "BC3_UNORM");
+  assert.equal(encode.texconvFormat("BC7_SRGB"), "BC7_SRGB");
+});
+
+test("compression and added mips go through texconv, then the cap", async () => {
+  let t = library(),
+    put = (rel, buf) => t.put(j(t.content, "3", ...rel.split("/")), buf);
+  put("gfx/models/c/raw.dds", rgba(4096, 4096, 255)); // opaque: BC1
+  put("gfx/models/c/glass.dds", rgba(2048, 2048, 100)); // transparent: BC3 fallback
+  t.put(
+    j(t.dir, "game/gfx/models/vanilla/v2.dds"),
+    make({ width: 64, height: 64, mips: 7, format: "BC3" }),
+  );
+  let s = await scan(t.g, t.db),
+    dest = j(t.root, "out"),
+    tools = j(t.root, "tools");
+  fs.mkdirSync(dest);
+  fs.mkdirSync(tools);
+  let settings = {
+    cap: 2048,
+    categories: { compress: true, mips: true },
+    mods: {},
+  };
+  // Without texconv, the build refuses those options on this platform.
+  await assert.rejects(
+    lean.build(s, t.g, { parent: dest, settings }, () => {}, {}, tools),
+    /Windows|texconv/,
+  );
+  let r = await lean.build(s, t.g, { parent: dest, settings }, () => {}, {
+    threads: 0,
+    texconv: { path: fakeTexconv(tools) },
+  });
+  let m = manifest.read(r.dir),
+    by = (x) => m.files.find((f) => f.path === x);
+  assert.equal(by("gfx/models/c/raw.dds").op, "compress:BC1+strip:1");
+  assert.deepEqual(by("gfx/models/c/raw.dds").after, {
+    w: 2048,
+    h: 2048,
+    mips: 12,
+    format: "BC1",
+  });
+  assert.equal(by("gfx/models/c/glass.dds").op, "compress:BC3");
+  assert.equal(by("gfx/models/c/nomip_diffuse.dds").op, "mips:BC3+strip:1");
+  assert.equal(by("gfx/models/c/nomip_diffuse.dds").after.mips, 12);
+  // Safe strips still happen alongside.
+  assert.equal(by("gfx/models/a/big_diffuse.dds").op, "strip:1");
+  let calls = fs.readFileSync(j(tools, "calls.txt"), "utf8");
+  assert.match(calls, /-m 0 -f BC1_UNORM -dx9/);
+  assert.ok(!/-srgb/.test(calls));
+  // texconv never sees a mod folder.
+  assert.ok(!calls.includes(t.content));
+});
+
+test("texconv setup: pinned hash, Windows only, own copy recorded", async () => {
+  let data = fs.mkdtempSync(j(require("os").tmpdir(), "lean-data-"));
+  await assert.rejects(encode.acquire(data, { platform: "linux" }), /Windows/);
+  let bad = async () => ({
+    ok: true,
+    arrayBuffer: async () => new ArrayBuffer(8),
+  });
+  await assert.rejects(
+    encode.acquire(data, { platform: "win32", fetcher: bad }),
+    /pinned SHA-256/,
+  );
+  assert.equal(
+    fs.existsSync(
+      j(data, "tools", "texconv-" + encode.PINNED.version, "texconv.exe"),
+    ),
+    false,
+  );
+  let own = j(data, "texconv.exe");
+  fs.writeFileSync(own, "MZ fake");
+  let c = encode.useOwn(data, own, { platform: "win32" });
+  assert.equal(c.pinnedMatch, false);
+  assert.equal(encode.locate(data).path, own);
+  fs.writeFileSync(own, "MZ swapped");
+  assert.match(encode.locate(data).problem, /changed/);
+  assert.equal(encode.status(data, "linux").ready, false);
+});

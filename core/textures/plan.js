@@ -99,17 +99,17 @@ function classify(t, cap, vf) {
           "Uncompressed normal map; the game's normal format is not plain BC3",
         );
     } else if (has(set, "BC3") || has(set, "BC1"))
-      // With alpha: BC3, or BC1 only if every pixel turns out opaque (checked at build).
-      target =
-        i.alpha && has(set, "BC3") ? "BC3" : has(set, "BC1") ? "BC1" : "BC3";
+      // BC1 when every pixel is opaque (checked at build), otherwise BC3.
+      target = has(set, "BC1") ? "BC1" : "BC3";
     else return report("Uncompressed; the game ships no BC1/BC3 for this role");
     let opaqueOnly = target === "BC1" && i.alpha,
-      fallback = has(set, "BC3") ? "BC3" : null;
+      fallback = opaqueOnly && has(set, "BC3") ? "BC3" : null;
     if (i.srgb)
       return report(
         "Uncompressed sRGB texture; left alone to keep colour space",
       );
-    let block = target === "BC1" ? 8 : 16,
+    // Estimate with BC3 when the texture may turn out to need it.
+    let block = target === "BC1" && !fallback ? 8 : 16,
       kk = levelsAbove(i, cap),
       // texconv -m 0 always writes a full chain, so the cost counts one.
       after = cost(i, kk, { block, full: true });

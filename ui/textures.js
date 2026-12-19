@@ -26,6 +26,10 @@ const Lean = (() => {
   const count = (n, word) =>
     Number(n || 0).toLocaleString() + " " + word + (n === 1 ? "" : "s");
   const SORTS = ["Saving", "Texture memory", "Load order", "Name"];
+  // Compression and added mips count only once texconv is ready.
+  const on = (k, x = st()) =>
+    !!x.categories[k] &&
+    (!["compress", "mips"].includes(k) || !!x.texconv?.ready);
   // Bytes saved for one mod row under the current choices.
   function saving(r, x = st()) {
     let m = x.mods[r.path] || {};
@@ -34,7 +38,7 @@ const Lean = (() => {
       assisted = 0;
     if (m.assisted !== false)
       for (let [k, v] of Object.entries(c.cat))
-        if (x.categories[k]) assisted += v.bytes;
+        if (on(k, x)) assisted += v.bytes;
     return { safe: c.safe.bytes, assisted };
   }
   function totals(x = st()) {
@@ -77,13 +81,30 @@ const Lean = (() => {
         Object.entries(p.categories)
           .map(([k, label]) =>
             check(
-              `data-lean-cat="${esc(k)}"`,
+              `data-lean-cat="${esc(k)}"` +
+                ((k === "compress" || k === "mips") && !x.texconv?.ready
+                  ? " disabled"
+                  : ""),
               x.categories[k],
               label + " · " + size(p.summary[x.cap].cat[k] || 0),
             ),
           )
           .join(""),
     );
+  }
+  function texconvView() {
+    let c = st().texconv;
+    if (!c) return "";
+    let body = !c.supported
+      ? "<p>Compression and added mips use Microsoft's texconv, which runs on Windows only. Mip stripping works everywhere.</p>"
+      : c.ready
+        ? `<p class="good">texconv is ready (${esc(c.texconv.version)}, ${esc(c.texconv.path)}).</p>`
+        : `<p>${esc(c.texconv?.problem || "Compressing uncompressed textures and adding missing mips use Microsoft's texconv (DirectXTex, MIT licence). ModScope downloads the pinned " + c.pinned.version + " release from GitHub only when you click, and checks its SHA-256.")}</p>` +
+          row(
+            btn("Download texconv", "lean-texconv-licence"),
+            btn("Use my own texconv.exe", "lean-texconv-own"),
+          );
+    return panel("Compression and missing mips", body);
   }
   function modsView() {
     let x = st(),
@@ -374,6 +395,7 @@ const Lean = (() => {
     }
     if (a === "plan") {
       x.plan = await job("textures-plan", { s: lite() });
+      x.texconv = await job("textures-texconv");
       await persist();
       render();
       return toast(
@@ -430,8 +452,8 @@ const Lean = (() => {
       render();
       return toast(
         "Lean mod built and verified: " +
-          x.result.files.toLocaleString() +
-          " textures.",
+          count(x.result.files, "texture") +
+          ".",
       );
     }
     if (a === "status") {
@@ -487,6 +509,29 @@ const Lean = (() => {
           )
         : toast("Lean mod removed.");
     }
+    if (a === "texconv-licence")
+      return modal(
+        "Download texconv",
+        `<p>ModScope will download texconv.exe ${esc(x.texconv.pinned.version)} from ${esc(x.texconv.pinned.url)}, check that its SHA-256 is ${esc(x.texconv.pinned.sha256)}, and keep it in ModScope's data folder. texconv is Microsoft's DirectXTex tool, under this licence:</p>` +
+          pre(x.texconv.licence) +
+          row(
+            btn("Accept and download", "lean-texconv-get", "", "primary"),
+            btn("Cancel", "close"),
+          ),
+      );
+    if (a === "texconv-get" || a === "texconv-own") {
+      dlg.close();
+      let path = a === "texconv-own" ? await file() : null;
+      if (a === "texconv-own" && !path) return;
+      await job(
+        a === "texconv-get" ? "textures-texconv-get" : "textures-texconv-use",
+        { path },
+      );
+      x.texconv = await job("textures-texconv");
+      await persist();
+      render();
+      return toast("texconv is ready.");
+    }
     if (a === "export" && x.plan)
       return output(
         i == 1
@@ -507,7 +552,11 @@ const Lean = (() => {
   });
   const settings = (x = st()) => ({
     cap: x.cap,
-    categories: x.categories,
+    categories: Object.fromEntries(
+      Object.keys(x.categories)
+        .filter((k) => on(k, x))
+        .map((k) => [k, true]),
+    ),
     mods: x.mods,
   });
   // Inputs on this tab keep their own state; app.js's change handler ignores them.
