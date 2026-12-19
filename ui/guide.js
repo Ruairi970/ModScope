@@ -43,13 +43,16 @@ const Guide = (() => {
     c.actions.push({ time: Date.now(), title, detail });
   function capture(c) {
     const r = analysis(c);
+    // A few fields per finding (roots.js reads key and title by index), and only
+    // the first scan plus the last five.
     c.scans.push({
       snapshot: snapshot(s),
-      findings: s.findings,
+      findings: slimFindings(s.findings),
       groups: r.groups,
       delta: r.delta,
       errors: s.errors,
     });
+    slimCase(c);
     c.scanTime = s.time;
     timeline(c, "Scan", r.delta);
   }
@@ -947,7 +950,7 @@ const Guide = (() => {
         };
         d.caseId = c.id;
         delete d.newCase;
-        (d.cases ??= []).unshift(c);
+        d.cases = pruneCases([c, ...(d.cases || [])]);
         capture(c);
         await persist();
         await collect(c);
@@ -1005,8 +1008,36 @@ const Guide = (() => {
             edges: analysis(c).edges,
           }),
         );
-      case "initial":
-        return modal("Initial configuration and evidence", pre(c.scans[0]));
+      case "initial": {
+        // A summary: the whole record can hold thousands of findings.
+        const x = c.scans[0],
+          by = {};
+        for (const f of x.findings) by[f.severity] = (by[f.severity] || 0) + 1;
+        return modal(
+          "Initial configuration and evidence",
+          "<p>" +
+            esc(date(x.snapshot?.time)) +
+            " · " +
+            esc((x.snapshot?.mods?.length ?? 0).toLocaleString()) +
+            " mods · " +
+            esc(x.findings.length.toLocaleString()) +
+            " findings" +
+            (Object.keys(by).length
+              ? " (" +
+                Object.entries(by)
+                  .map(([k, n]) => n.toLocaleString() + " " + k)
+                  .join(", ") +
+                ")"
+              : "") +
+            (x.errors?.length
+              ? " · " + esc(x.errors.length.toLocaleString()) + " scan notes"
+              : "") +
+            "</p>" +
+            row(button("Export JSON", "initial-export")),
+        );
+      }
+      case "initial-export":
+        return output(JSON.stringify(c.scans[0], null, 1), "json");
       case "focus":
         c.focus = analysis(c).groups[i].ids;
         if (t)
@@ -1361,7 +1392,7 @@ const Guide = (() => {
         t.verification = "Unverified";
         render();
       }
-      persist().catch(error);
+      persistSoon();
     }
   });
   function reopen() {

@@ -794,7 +794,7 @@ const Lean = (() => {
       if (t.dataset.k === "off") m.off = !t.checked;
       else m.assisted = t.checked;
     } else return;
-    persist();
+    persistSoon();
     // Keep the reader's place: a checkbox deep in the mod table must not jump.
     const top = main.scrollTop,
       inner = [...document.querySelectorAll(".scroll")].map((x) => x.scrollTop);
